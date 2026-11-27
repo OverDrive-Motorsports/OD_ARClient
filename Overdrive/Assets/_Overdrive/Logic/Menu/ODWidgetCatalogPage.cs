@@ -233,12 +233,12 @@ public sealed class ODWidgetCatalogPage : MonoBehaviour
             new WidgetDefinition
             {
                 id = "pedals", categoryId = "car", name = "Pedals",
-                description = "Throttle and brake of the followed car. Large adds the throttle line and the braking zones over the lap.",
+                description = "Throttle and brake of the followed car. Large adds both pedals over the running lap and a summary of it.",
             },
             new WidgetDefinition
             {
                 id = "sectors", categoryId = "timing", name = "Sectors", suggested = true,
-                description = "S1, S2 and S3 of the running lap with the F1 colour code. Large adds the 24 mini-sectors against a rival.",
+                description = "S1, S2 and S3 of the running lap with the F1 colour code. Large adds the 24 mini-sectors against a second driver.",
             },
             new WidgetDefinition
             {

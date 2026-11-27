@@ -9,8 +9,8 @@
  ## sectors, the best lap and the last laps.
  ## Colour code (F1): purple = best of the session, green = personal best,
  ## yellow = slower, grey = not driven yet.
- ## Filled from the backend telemetry by ODTelemetryMapper (made up by
- ## ODMockTelemetry for the catalogue previews). Pure data: no MonoBehaviour, no logic.
+ ## Filled from the backend telemetry by ODTelemetryMapper, or made up by
+ ## ODMockTelemetry for the catalogue previews. Pure data: no MonoBehaviour, no logic.
  ##
  */
 
@@ -33,6 +33,7 @@ public class LapTiming
     public const int Sectors = 3, MiniSectors = 24;
 
     public string driverCode;   // "VER"
+    public int driverNumber;    // 1 (0 = unknown): shown after the code in the header pill
     public Color teamColor;
 
     public int lap;              // running lap number

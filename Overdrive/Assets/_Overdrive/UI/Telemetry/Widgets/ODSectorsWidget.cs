@@ -44,7 +44,7 @@ public sealed class ODSectorsWidget : ODTelemetryWidget
     protected override void BuildSmall(RectTransform card, float w, float h)
     {
         BuildRows(card, w - Pad * 2f, 76f, 100f, small: true);
-        D.Text(card, "Footnote", "Purple: best time of the race", Pad, 376f, w - Pad * 2f, 26f, 18f, D.Weight.Regular, Label);
+        D.Text(card, "Footnote", "Purple: best time of the session", Pad, 376f, w - Pad * 2f, 26f, 18f, D.Weight.Regular, Label);
     }
 
     protected override void BuildLarge(RectTransform card, float w, float h)

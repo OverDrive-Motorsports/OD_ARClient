@@ -62,16 +62,13 @@ public sealed class ODDriverPickerView : MonoBehaviour
     }
 
     int _slots;
-    int _active;
+    int _active;   // slot the next picked row sets (0 = followed, 1 = compared)
     Row _leaders;
     readonly Dictionary<int, Row> _rows = new();
     Chip[] _chips;
     RectTransform _list;
     TMP_InputField _search;
     WidgetTarget[] _targets = Array.Empty<WidgetTarget>();
-
-    /// <summary>Slot the next picked row sets (0 = followed, 1 = compared).</summary>
-    public int ActiveSlot => _active;
 
     /// <summary>The whole window (line and panel) in canvas units, for a widget following <paramref name="slots"/> cars.</summary>
     public static Vector2 SizeFor(int slots) =>

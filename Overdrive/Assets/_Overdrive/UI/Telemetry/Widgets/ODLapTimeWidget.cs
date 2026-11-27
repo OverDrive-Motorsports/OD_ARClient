@@ -35,7 +35,7 @@ public sealed class ODLapTimeWidget : ODTelemetryWidget
     protected override void BuildSmall(RectTransform card, float w, float h)
     {
         _clock = Readout(card, 40f, 116f, w - 60f, 120f, 88f);
-        _status = Live(D.Text(card, "Status", "", 40f, 214f, w - 76f, 32f, 20f, D.Weight.Regular, Label));
+        _status = Live(Clipped(D.Text(card, "Status", "", 40f, 214f, w - 76f, 32f, 20f, D.Weight.Regular, Label)));
         D.Line(card, Pad, 280f, w - Pad * 2f, D.Divider);
         var name = new Color(1f, 1f, 1f, .75f);
         _best = Pair(card, "Best", Pad, 316f, w - Pad * 2f, 24f, name);
@@ -45,7 +45,7 @@ public sealed class ODLapTimeWidget : ODTelemetryWidget
     protected override void BuildLarge(RectTransform card, float w, float h)
     {
         _clock = Readout(card, 40f, 134f, TableX - 48f, 120f, 84f);
-        _status = Live(D.Text(card, "Status", "", 40f, 234f, TableX - 60f, 32f, 20f, D.Weight.Regular, Label));
+        _status = Live(Clipped(D.Text(card, "Status", "", 40f, 234f, TableX - 60f, 32f, 20f, D.Weight.Regular, Label)));
         _best = Stat(card, "Best", 40f, 285f, 150f);
         _delta = Stat(card, "Delta", 196f, 285f, 150f);
 
@@ -66,6 +66,14 @@ public sealed class ODLapTimeWidget : ODTelemetryWidget
         }
     }
 
+    /// <summary>One line, cut with "…" rather than running into the table (lap numbers grow).</summary>
+    static TextMeshProUGUI Clipped(TextMeshProUGUI label)
+    {
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.overflowMode = TextOverflowModes.Ellipsis;
+        return label;
+    }
+
     // ── Data ────────────────────────────────────────────────────────────────
 
     protected override void OnTiming(LapTiming timing, LapTiming rival)
@@ -81,7 +89,7 @@ public sealed class ODLapTimeWidget : ODTelemetryWidget
         bool large = _lapTimes != null;
         int share = Mathf.RoundToInt(timing.lapShare * 100f);
         if (_status.Changed(timing.lap * 1000 + (large ? share : 0)))
-            _status.Text = large ? $"Lap {timing.lap} in progress · {share} % of the lap" : $"Lap {timing.lap} in progress";
+            _status.Text = large ? $"Lap {timing.lap} in progress · {share} %" : $"Lap {timing.lap} in progress";
 
         bool hasBest = timing.bestLap > 0f;
         if (_best.Changed(Mathf.RoundToInt(timing.bestLap * 1000f))) _best.Text = hasBest ? Digits(LapClock(timing.bestLap)) : "—";

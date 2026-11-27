@@ -67,7 +67,10 @@ each widget's own frame (`Fill`). `ODSportPage.SyncTelemetry` picks the source:
 States, per widget: loading, no data (the session has none for its car, or
 not at this time) and connection lost (2 failed polls in a row) hide its
 values under a message; nothing stale stays on screen. The catalogue previews keep made-up
-data (`ODMockTelemetry.Sample`).
+data (`ODMockTelemetry.Sample`, a seeded simulation: the same at every launch).
+
+See [Telemetry-Widgets.md](./Telemetry-Widgets.md) for the whole data flow,
+and where to change a widget's look.
 
 ## Allowed dependencies
 

@@ -41,11 +41,11 @@ public static class ODTelemetryStyle
     };
 
     public static readonly Color Ink = new Color(1f, 1f, 1f, .96f);        // values, throttle, traces
-    public static readonly Color InkSoft = new Color(1f, 1f, 1f, .80f);    // brake
     public static readonly Color Label = new Color(1f, 1f, 1f, .62f);
     public static readonly Color StatCaps = new Color(1f, 1f, 1f, .72f);
     public static readonly Color Faint = new Color(1f, 1f, 1f, .45f);
     public static readonly Color GridLine = new Color(1f, 1f, 1f, .08f);
+    public static readonly Color AheadTrace = new Color(1f, 1f, 1f, .30f); // part of a lap trace not driven yet
     public static readonly Color Well = new Color(0f, 0f, 0f, .26f);       // recessed: bar tracks, strips, boxes
     public static readonly Color Ahead = new Color(1f, 1f, 1f, .14f);      // not driven yet
     public static readonly Color Yellow = D.Hex("F5C84C");

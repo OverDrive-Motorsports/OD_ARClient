@@ -112,14 +112,13 @@ public static class ODRaceReplayReader
     static void ForEachRow(JsonReader reader, Action<JObject> read) => ForEachObject(reader, () => read(JObject.Load(reader)));
 
     /// <summary>
-    /// Telemetry rows, by hand: they are 95 % of the file. Time, x/y, speed, pedals, engine speed
-    /// and gear are kept (DRS and z are not shown).
+    /// Telemetry rows, by hand: they are 95 % of the file. Time, x/y, speed and pedals are kept
+    /// (engine speed, gear, DRS and z are not shown, so not read).
     /// </summary>
     static void ReadSamples(JsonReader reader, CarRows car) => ForEachObject(reader, () =>
     {
         string timestamp = null;
-        float x = 0f, y = 0f, speed = float.NaN, throttle = 0f, brake = 0f, rpm = 0f;
-        int gear = 0;
+        float x = 0f, y = 0f, speed = float.NaN, throttle = 0f, brake = 0f;
         while (reader.Read() && reader.TokenType == JsonToken.PropertyName)
         {
             string name = (string)reader.Value;
@@ -132,8 +131,6 @@ public static class ODRaceReplayReader
                 case "speed": if (reader.Value != null) speed = Number(reader); break;
                 case "throttlePercent": throttle = Number(reader); break;
                 case "brakePercent": brake = Number(reader); break;
-                case "rpm": rpm = Number(reader); break;
-                case "gear": gear = (int)Number(reader); break;
                 default: reader.Skip(); break;
             }
         }
@@ -144,8 +141,6 @@ public static class ODRaceReplayReader
             car.speed.Add(speed);
             car.throttle.Add(throttle);
             car.brake.Add(brake);
-            car.rpm.Add(rpm);
-            car.gear.Add(gear);
         }
         // (0, 0) is "no position" (car in the garage before the session).
         if (x != 0f || y != 0f)
@@ -194,8 +189,7 @@ public static class ODRaceReplayReader
         public Parsed file;
         public readonly List<float> time = new List<float>(), x = new List<float>(), y = new List<float>();
         public readonly List<float> speedTime = new List<float>(), speed = new List<float>();   // km/h
-        public readonly List<float> throttle = new List<float>(), brake = new List<float>(), rpm = new List<float>();
-        public readonly List<int> gear = new List<int>();
+        public readonly List<float> throttle = new List<float>(), brake = new List<float>();
         public readonly List<(float time, int position)> positions = new List<(float, int)>();
         public readonly List<(int lap, float duration, float sector1, float sector2)> laps = new List<(int, float, float, float)>();
         public readonly List<ReplayStint> stints = new List<ReplayStint>();
@@ -399,7 +393,7 @@ public static class ODRaceReplayReader
 
         /// <summary>
         /// The car's telemetry sorted by time, and the metres driven at each sample (trapezoids
-        /// on the speed): ReplayCar.odometerTime / odometer / speed / throttle / brake / rpm / gear.
+        /// on the speed): ReplayCar.odometerTime / odometer / speed / throttle / brake.
         /// </summary>
         static void Telemetry(CarRows rows, ReplayCar car)
         {
@@ -410,8 +404,6 @@ public static class ODRaceReplayReader
             var speed = new float[n];
             var throttle = new float[n];
             var brake = new float[n];
-            var rpm = new float[n];
-            var gear = new int[n];
             for (int k = 0; k < n; k++)
             {
                 int i = order[k];
@@ -419,8 +411,6 @@ public static class ODRaceReplayReader
                 speed[k] = rows.speed[i];
                 throttle[k] = rows.throttle[i];
                 brake[k] = rows.brake[i];
-                rpm[k] = rows.rpm[i];
-                gear[k] = rows.gear[i];
                 if (k > 0)
                     metres[k] = metres[k - 1] + (speed[k] + speed[k - 1]) * .5f / 3.6f * (time[k] - time[k - 1]);
             }
@@ -429,8 +419,6 @@ public static class ODRaceReplayReader
             car.speed = speed;
             car.throttle = throttle;
             car.brake = brake;
-            car.rpm = rpm;
-            car.gear = gear;
         }
 
         static bool IsSorted(float[] values)

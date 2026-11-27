@@ -4,9 +4,13 @@
  ## All Technical rights reserved
  ##
  ## ODTelemetryMapper - Backend telemetry → what the telemetry widgets show.
- ##   • FromReplay / FromLive: a TelemetryTimeline (followed car, compared
- ##     car, sector bests of every car) from a downloaded replay, or from the
- ##     rows of the live routes (/telemetry/speed, /telemetry/engine, /race/laps).
+ ##   • FromReplayCar / FromLive: one car (DriverTelemetry) from a downloaded
+ ##     replay, or from the rows of the live routes (/telemetry/speed,
+ ##     /telemetry/engine, /race/laps).
+ ##   • SetReplaySectorBests / SetLiveSectorBests: the best sector times of
+ ##     every car of the session, at the time each one was set.
+ ##   • Pair: the TelemetryTimeline of one widget (followed car, compared car,
+ ##     those sector bests).
  ##   • Fill: the TelemetryFrame at one time of that timeline. Stateless: any
  ##     time can be asked, in any order (playback, rewind, seek), and only what
  ##     the car had done at that time is shown — never the rest of its lap.
@@ -47,22 +51,6 @@ public static class ODTelemetryMapper
     // Building
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>
-    /// Timeline of a downloaded replay, on its clock (RaceReplay seconds): the car of
-    /// <paramref name="driverCode"/> (else number <paramref name="driverFallback"/>) and the one of
-    /// <paramref name="rivalCode"/>. Shares the replay's arrays, copies nothing big.
-    /// </summary>
-    public static TelemetryTimeline FromReplay(RaceReplay replay, string driverCode, int driverFallback,
-        string rivalCode, int rivalFallback)
-    {
-        var timeline = new TelemetryTimeline { driverCode = driverCode, rivalCode = rivalCode };
-        if (replay == null) return timeline;
-        timeline.driver = FromReplayCar(replay, Number(replay.drivers?.Values, driverCode, driverFallback), driverCode);
-        timeline.rival = FromReplayCar(replay, Number(replay.drivers?.Values, rivalCode, rivalFallback), rivalCode);
-        SetReplaySectorBests(timeline, replay);
-        return timeline;
-    }
-
     /// <summary>Sector bests of a replay: every lap of every car, at the time it was set.</summary>
     public static void SetReplaySectorBests(TelemetryTimeline timeline, RaceReplay replay)
     {
@@ -83,22 +71,16 @@ public static class ODTelemetryMapper
     public static TelemetryTimeline Pair(TelemetryTimeline bests, DriverTelemetry driver, DriverTelemetry rival) =>
         new TelemetryTimeline
         {
-            driverCode = driver?.code,
-            rivalCode = rival?.code,
             driver = driver,
             rival = rival,
             sectorBestTime = bests.sectorBestTime,
             sectorBest = bests.sectorBest,
         };
 
-    /// <summary>Car number of <paramref name="code"/> in <paramref name="drivers"/>, else <paramref name="fallback"/>.</summary>
-    public static int Number(IEnumerable<DriverSummaryDto> drivers, string code, int fallback)
-    {
-        var driver = drivers?.FirstOrDefault(d => d != null && string.Equals(d.code, code, StringComparison.OrdinalIgnoreCase));
-        return driver != null ? driver.driverNumber : fallback;
-    }
-
-    /// <summary>Car <paramref name="number"/> of a replay (its code from the driver list, else <paramref name="code"/>); null without samples.</summary>
+    /// <summary>
+    /// Car <paramref name="number"/> of a replay (its code from the driver list, else <paramref name="code"/>);
+    /// null without samples. Shares the replay's arrays, copies nothing big.
+    /// </summary>
     public static DriverTelemetry FromReplayCar(RaceReplay replay, int number, string code = null)
     {
         if (replay == null) return null;
@@ -120,9 +102,6 @@ public static class ODTelemetryMapper
             speed = car.speed,
             throttle = car.throttle,
             brake = car.brake,
-            rpm = car.rpm,
-            gear = car.gear,
-            maxRpm = car.rpm.Length > 0 ? car.rpm.Max() : 0f,
             lapStart = car.lapStart,
             lapTime = car.lapTime,
             sector1 = car.sector1,
@@ -166,8 +145,6 @@ public static class ODTelemetryMapper
         var speed = new List<float>();
         var throttle = new List<float>();
         var brake = new List<float>();
-        var rpm = new List<float>();
-        var gear = new List<int>();
         foreach (int n in rows.Keys.OrderBy(k => k))
         {
             var (speedRows, engineRows) = rows[n];
@@ -187,10 +164,8 @@ public static class ODTelemetryMapper
                 first = false;
                 time.Add(t);
                 speed.Add(row.speed);
-                gear.Add(row.gear);
                 throttle.Add(engine?.throttlePercent ?? 0f);
                 brake.Add(engine?.brakePercent ?? 0f);
-                rpm.Add(engine?.rpm ?? 0f);
             }
         }
         if (time.Count == 0) return null;
@@ -216,10 +191,7 @@ public static class ODTelemetryMapper
             speed = speed.ToArray(),
             throttle = throttle.ToArray(),
             brake = brake.ToArray(),
-            rpm = rpm.ToArray(),
-            gear = gear.ToArray(),
             odometer = odometer,
-            maxRpm = rpm.Count > 0 ? rpm.Max() : 0f,
             lapStart = lapStart,
             lapTime = lapTime,
             sector1 = sector1,
@@ -328,9 +300,9 @@ public static class ODTelemetryMapper
 
         var d = timeline.driver;
         bool has = HasSample(d, time);
-        FillTiming(timeline, d, timeline.rival, time, has, timeline.driverCode, frame.timing);
         var rival = timeline.rival;
-        FillTiming(timeline, rival, d, time, HasSample(rival, time), timeline.rivalCode, frame.rival);
+        FillTiming(timeline, d, rival, time, has, frame.timing);
+        FillTiming(timeline, rival, d, time, HasSample(rival, time), frame.rival);
         if (!has) return false;
 
         frame.car = Car(d, time, frame.timing);
@@ -362,9 +334,6 @@ public static class ODTelemetryMapper
         return new CarTelemetry
         {
             speedKmh = Mathf.Max(0f, Mathf.Lerp(d.speed[i], d.speed[Next(d, i)], k)),
-            gear = d.gear[i],
-            rpm = Mathf.Lerp(d.rpm[i], d.rpm[Next(d, i)], k),
-            maxRpm = d.maxRpm > 0f ? d.maxRpm : 12500f,
             throttle = Mathf.Clamp01(Mathf.Lerp(d.throttle[i], d.throttle[Next(d, i)], k) / 100f),
             brake = Mathf.Clamp01(Mathf.Lerp(d.brake[i], d.brake[Next(d, i)], k) / 100f),
             lapDistance = timing.lapShare,
@@ -374,10 +343,15 @@ public static class ODTelemetryMapper
 
     // ── Timing ──────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Timing of car <paramref name="d"/> at <paramref name="time"/> (its mini-sectors judged against
+    /// <paramref name="other"/> too). Without a sample then (<paramref name="has"/> false) only its identity is kept.
+    /// </summary>
     static void FillTiming(TelemetryTimeline timeline, DriverTelemetry d, DriverTelemetry other, float time,
-        bool has, string code, LapTiming timing)
+        bool has, LapTiming timing)
     {
-        timing.driverCode = d?.code ?? code;
+        timing.driverCode = d?.code;
+        timing.driverNumber = d?.number ?? 0;
         timing.teamColor = d != null ? d.teamColor : Color.white;
         timing.lastLaps.Clear();
         for (int m = 0; m < MiniSectors; m++) timing.miniSectors[m] = SplitStatus.Upcoming;

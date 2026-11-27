@@ -28,11 +28,10 @@ public sealed class ODPedalsWidget : ODTelemetryWidget
 
     protected override string Title => "Pedals";
 
-    LiveText _throttleText, _brakeText, _note;
+    LiveText _throttleText, _brakeText, _note, _lapLength;
     Bar _throttleBar, _brakeBar;
     Eased _throttle, _brake;
     Trace _gas, _brakeLine;
-    TextMeshProUGUI _lapLength;
     LapTrace _trace;
 
     // ── Small: two vertical bars ────────────────────────────────────────────
@@ -84,8 +83,8 @@ public sealed class ODPedalsWidget : ODTelemetryWidget
         _brakeLine = new Trace(chart, "Brake", 0f, 0f, chartW, ChartH, ChartPad, BrakeColour);
 
         D.Text(card, "LapStart", "Lap start", ChartX, 334f, 200f, 24f, 16f, D.Weight.Regular, Faint);
-        _lapLength = D.Text(card, "LapLength", "", w - ChartRight - 200f, 334f, 200f, 24f, 16f, D.Weight.Regular, Faint,
-            TextAlignmentOptions.MidlineRight);
+        _lapLength = Live(D.Text(card, "LapLength", "", w - ChartRight - 200f, 334f, 200f, 24f, 16f, D.Weight.Regular, Faint,
+            TextAlignmentOptions.MidlineRight));
     }
 
     protected override void OnTrace(LapTrace trace)
@@ -93,7 +92,8 @@ public sealed class ODPedalsWidget : ODTelemetryWidget
         int bins = trace.Bins;
         if (_gas == null || bins == 0) return;
         _trace = trace;   // plotted in OnCar, once the car's place on the lap is known
-        if (_lapLength.text.Length == 0) _lapLength.text = Km(trace.lapLengthKm);
+        // Live, the length is a guess until a full lap is in, then the measured one: kept up to date.
+        if (_lapLength.Changed(Mathf.RoundToInt(trace.lapLengthKm * 10f))) _lapLength.Text = Km(trace.lapLengthKm);
 
         // Braking zones: stretches of track on the brake (one across the line counts once).
         int zones = 0;
@@ -129,6 +129,11 @@ public sealed class ODPedalsWidget : ODTelemetryWidget
         int driven = Mathf.Clamp(Mathf.FloorToInt(lapShare * bins + .5f), 0, bins);
         _gas.Plot(_trace.throttle, 0f, 1f, driven);
         _brakeLine.Plot(_trace.brake, 0f, 1f, driven);
+    }
+
+    protected override void OnRestart()
+    {
+        _trace = null;   // another car: its own lap, not the previous car's
     }
 
     protected override void Tick(float dt)

@@ -8,7 +8,9 @@
  ##     between the lowest and the top speed of the lap ("Min. 96 · Top 312").
  ##   • Large: the speed, "km/h · Sector 2", top and average of the lap on the
  ##     left; on the right the speed trace of the lap (100 / 200 / 300 grid,
- ##     dashed sector ends, S1 S2 S3) with a cursor and a dot on the car.
+ ##     dashed sector ends, S1 S2 S3) with a cursor and a dot on the car. The
+ ##     trace is bright up to the car (this lap) and dimmed after it (the
+ ##     previous lap, the part not driven yet).
  ##
  */
 
@@ -28,11 +30,12 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
     LiveText _speed, _min, _top, _average;
     TextMeshProUGUI _detail;
     Bar _range;
-    Trace _trace;
-    RectTransform _cursor, _dot;
+    Trace _trace, _ahead;            // driven part (bright) over the whole lap (dimmed)
+    RectTransform _cursor, _dot, _sectors;
+    LapTrace _lastTrace;
     Eased _kmh, _lap;
     float _lapMin, _lapTop = 1f, _plotW;
-    bool _sectorsBuilt;
+    float[] _sectorEnds;             // ends the dashed lines were drawn for
     string _location;
 
     protected override void BuildSmall(RectTransform card, float w, float h)
@@ -60,16 +63,26 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
             D.Text(card, "Axis" + v, v.ToString(), PlotX - 66f, y - 12f, 50f, 24f, 16f, D.Weight.Regular, Faint,
                 TextAlignmentOptions.MidlineRight);
         }
+        // Drawn in this order: sector marks, whole lap dimmed, driven part, cursor and dot on top.
+        _sectors = D.Rect(card, "Sectors", PlotX, PlotY, plotW, PlotH);
+        _ahead = new Trace(card, "PlotAhead", PlotX, PlotY, plotW, PlotH, colour: AheadTrace);
         _trace = new Trace(card, "Plot", PlotX, PlotY, plotW, PlotH);
         _cursor = D.Fill(_trace.rect, "Cursor", 0f, 0f, 2f, PlotH, Faint, 0f).rectTransform;
         _dot = D.Fill(_trace.rect, "Dot", 0f, 0f, 16f, 16f, Ink, 8f).rectTransform;
         _dot.pivot = new Vector2(.5f, .5f);
     }
 
-    /// <summary>Dashed lines at the sector ends and S1 S2 S3 under the chart (once: the track doesn't change).</summary>
+    /// <summary>
+    /// Dashed lines at the sector ends and S1 S2 S3 under the chart. Redrawn when the ends move: live,
+    /// they are thirds of the lap until a full lap gives the real ones.
+    /// </summary>
     void BuildSectors(float[] ends)
     {
-        _sectorsBuilt = true;
+        ends ??= System.Array.Empty<float>();
+        if (_sectorEnds != null && SameEnds(_sectorEnds, ends)) return;
+        _sectorEnds = (float[])ends.Clone();
+        for (int i = _sectors.childCount - 1; i >= 0; i--) Destroy(_sectors.GetChild(i).gameObject);
+
         var dash = new Color(1f, 1f, 1f, .28f);
         float plotW = _plotW, start = 0f;
         for (int i = 0; i <= ends.Length; i++)
@@ -77,11 +90,20 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
             float end = i < ends.Length ? ends[i] : 1f;
             if (i < ends.Length)
                 for (float y = 0f; y < PlotH; y += 14f)
-                    D.Fill(_trace.rect, "Dash", end * plotW - 1f, y, 2f, Mathf.Min(8f, PlotH - y), dash, 0f);
-            D.Text(_trace.rect.parent, "S" + (i + 1), "S" + (i + 1), PlotX + (start + end) * .5f * plotW - 40f, 336f, 80f, 28f, 16f,
+                    D.Fill(_sectors, "Dash", end * plotW - 1f, y, 2f, Mathf.Min(8f, PlotH - y), dash, 0f);
+            // Labels under the box, in the same rect so they are redrawn with the lines.
+            D.Text(_sectors, "S" + (i + 1), "S" + (i + 1), (start + end) * .5f * plotW - 40f, 336f - PlotY, 80f, 28f, 16f,
                 D.Weight.SemiBold, Faint, TextAlignmentOptions.Center);
             start = end;
         }
+    }
+
+    static bool SameEnds(float[] a, float[] b)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (Mathf.Abs(a[i] - b[i]) > .002f) return false;
+        return true;
     }
 
     protected override void OnTrace(LapTrace trace)
@@ -110,14 +132,20 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
 
         _top.Number(topKmh);
         _average.Number(Mathf.RoundToInt(sum / bins));
-        if (!_sectorsBuilt) BuildSectors(trace.sectorEnds);
-        _trace.Plot(trace.speed, VMin, VMax);
+        BuildSectors(trace.sectorEnds);
+        _ahead.Plot(trace.speed, VMin, VMax);
+        _lastTrace = trace;   // the bright part is plotted in OnCar, once the car's place on the lap is known
     }
 
     protected override void OnCar(in CarTelemetry car, bool first)
     {
         _kmh.target = car.speedKmh;
         _lap.target = car.lapDistance;
+        if (_trace != null && _lastTrace != null && _lastTrace.Bins > 0)
+        {
+            int bins = _lastTrace.Bins;
+            _trace.Plot(_lastTrace.speed, VMin, VMax, Mathf.Clamp(Mathf.FloorToInt(car.lapDistance * bins + .5f), 0, bins));
+        }
         if (_detail != null && car.location != _location)
         {
             _location = car.location;
@@ -127,6 +155,11 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
         _kmh.Snap();
         _lap.Snap();
         Paint();
+    }
+
+    protected override void OnRestart()
+    {
+        _lastTrace = null;   // another car: nothing of the previous one's lap stays bright
     }
 
     protected override void Tick(float dt)
@@ -144,8 +177,9 @@ public sealed class ODSpeedWidget : ODTelemetryWidget
             _range.Set((_kmh.value - _lapMin) / (_lapTop - _lapMin));
             return;
         }
-        float x = _trace.X(_lap.value);
+        // The dimmed trace holds the whole lap's scale (plotted first, every frame).
+        float x = _ahead.X(_lap.value);
         _cursor.anchoredPosition = new Vector2(x - D.Px(1f), 0f);
-        _dot.anchoredPosition = new Vector2(x, _trace.Y(_kmh.value));
+        _dot.anchoredPosition = new Vector2(x, _ahead.Y(_kmh.value));
     }
 }

@@ -101,7 +101,8 @@ Design "Widgets télémétrie". Every widget derives from
   (`ODChampionshipTheme.ApplyBackground`, radius 52), translucent recessed
   boxes inside (`Panel`);
 - the header: caps title and followed-driver pill with team colour, code and
-  number ("VER 1", or "VER 1 / HAM" with the compared car in gold); in the space the pill opens the driver
+  number ("VER 1", or "VER 1 / HAM" with the compared car in gold), written
+  from each frame (`LapTiming.driverCode` / `driverNumber`); in the space the pill opens the driver
   picker (`EnablePicker`, `DriverPillClicked`), and while it is open the pill
   and card get a gold rim with a gold line to the picker (`SetPickerOpen`);
   `ShowTarget` writes the target, `Restart` forgets the previous car's values;
@@ -115,6 +116,16 @@ Design "Widgets télémétrie". Every widget derives from
 - the live parts (`ODTelemetryWidget.Parts.cs`): `LiveText` (rewritten only
   when the value changes), `Eased`, `Bar`, `Trace` — monospaced digits and
   fixed boxes, so values move without flicker or layout shift.
+
+Per widget: Speed (readout, lap min/top bar; large: the lap's speed trace,
+bright up to the car and dimmed after it, sector marks redrawn when the real
+sector ends are known), Pedals (two bars; large: both pedals over the running
+lap and a lap summary), Sectors (S1–S3 with the F1 colour code; large: 24
+mini-sectors of two cars), Lap time (running clock, best, delta; large: last
+five laps).
+
+Where to change colours, sizes, formats or one widget's layout:
+[Logic/Doc/Telemetry-Widgets.md](../../Logic/Doc/Telemetry-Widgets.md#3-changing-how-a-widget-looks).
 
 To add a widget: create `Telemetry/Widgets/ODXxxWidget.cs` deriving from
 `ODTelemetryWidget`, give it a `Title`, build `BuildSmall` / `BuildLarge` in

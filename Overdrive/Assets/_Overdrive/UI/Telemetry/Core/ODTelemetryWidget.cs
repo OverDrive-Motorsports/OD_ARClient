@@ -21,6 +21,9 @@
  ##   • status: ShowStatus() — loading, no data or connection lost hide the
  ##     whole content under a short message (the header stays), so no stale
  ##     value is ever shown; the first frame after it is shown without easing;
+ ##   • layout: everything is placed in design px from the card's top-left
+ ##     (ODDesign: 1 design px = 0.625 canvas units), so the numbers in the
+ ##     Build methods can be read against the design mockups;
  ##   • builders for the recurring pieces (Readout, Stat, Pair, Panel) and
  ##     the parts in ODTelemetryWidget.Parts.cs (LiveText, Eased, Bar, Trace).
  ##
@@ -103,6 +106,7 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
     {
         if (frame == null) return;
         ShowDriver(_driver, _driverColour, frame.timing);
+        ShowNumber(frame.timing.driverNumber);
         if (_rival != null) ShowDriver(_rival, _rivalColour, frame.rival);
         OnTrace(frame.trace);
         OnTiming(frame.timing, frame.rival);
@@ -112,15 +116,10 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
 
     /// <summary>
     /// What the feed can give: Ready shows the content, anything else hides it under
-    /// <paramref name="message"/> ("Loading telemetry…"). The header keeps the drivers of <paramref name="header"/>.
+    /// <paramref name="message"/> ("Loading telemetry…"). The header (title, driver pill) stays.
     /// </summary>
-    public void ShowStatus(TelemetryStatus status, string message, TelemetryFrame header)
+    public void ShowStatus(TelemetryStatus status, string message)
     {
-        if (header != null)
-        {
-            ShowDriver(_driver, _driverColour, header.timing);
-            if (_rival != null) ShowDriver(_rival, _rivalColour, header.rival);
-        }
         bool ready = status == TelemetryStatus.Ready;
         if (!ready) _hasData = false;   // the next frame is placed at once, not eased from old values
         _content.gameObject.SetActive(ready);
@@ -134,7 +133,7 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
     {
         _driver.text = target != null ? target.code : "—";
         _driverColour.color = target != null ? target.teamColor : Faint;
-        _number.text = target != null && target.number > 0 ? target.number.ToString() : "";
+        ShowNumber(target != null ? target.number : 0);
         if (_rival == null) return;
         _rival.text = rival != null ? rival.code : "—";
         _rivalColour.color = rival != null ? rival.teamColor : Faint;
@@ -271,6 +270,14 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
             bar.anchoredPosition = new Vector2(D.Px(w - 22f + side * arm * .33f), -D.Px(h * .5f + 1f));
             bar.localEulerAngles = new Vector3(0f, 0f, side * 42f);
         }
+    }
+
+    /// <summary>Car number after the code; hidden when the code already is the number (driver list not known).</summary>
+    void ShowNumber(int number)
+    {
+        string text = number > 0 ? number.ToString() : "";
+        if (text == _driver.text) text = "";
+        if (_number.text != text) _number.text = text;
     }
 
     static TextMeshProUGUI PillDriver(Transform pill, float x, out RoundedImage colour)

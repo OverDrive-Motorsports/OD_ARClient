@@ -45,7 +45,6 @@ public abstract partial class ODTelemetryWidget
         }
 
         public string Text { set => label.text = value; }
-        public Color Color { set => label.color = value; }
     }
 
     /// <summary>Shown value easing toward the last sample.</summary>

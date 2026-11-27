@@ -6,12 +6,15 @@
  ## ODMockTelemetry - Made-up telemetry for the catalogue previews only
  ## (ODWidgetCatalogPage): a still sample, so a widget can be seen before it
  ## is added. Widgets placed in the space never read it: they show the
- ## backend telemetry (ODTelemetryFeed). A 5.4 km lap with 8 braking zones and 3
- ## sectors (8 mini-sectors each): the car is flat out on the straights,
- ## brakes when the next corner gets within its braking distance, takes the
- ## corner on part throttle. Every lap gets its own pace (and every corner a
- ## little more or less speed), so lap, sector and mini-sector times vary and
- ## the purple / green / yellow colour code varies.
+ ## backend telemetry (ODTelemetryFeed).
+ ## A small simulation rather than hand-written numbers, so every widget
+ ## gets values that agree with each other (speed trace, pedals, sectors,
+ ## lap times): a 5.4 km lap with 8 braking zones and 3 sectors (8
+ ## mini-sectors each); the car is flat out on the straights, brakes when
+ ## the next corner gets within its braking distance, takes the corner on
+ ## part throttle. Every lap gets its own pace (and every corner a little
+ ## more or less speed), and the lap shown is a quick one, so the purple /
+ ## green / yellow colour code is varied in the previews.
  ## Sample() simulates six laps and a bit, then returns one TelemetryFrame:
  ##   • car — CarTelemetry sample (speed, pedals, position on the lap);
  ##   • trace — the last lap along the distance (speed and pedals);
@@ -29,14 +32,12 @@ public sealed class ODMockTelemetry
     const float LapLength = 5400f;         // m
     const float TopSpeed = 322f;           // km/h (the long straight peaks around 315)
     const float BrakeDecel = 135f;         // km/h per second at full pedal (~3.8 g)
-    const float MaxRpm = 12500f;
     const int TraceBins = 240;             // slices of track in the lap trace (22.5 m each)
     const int WarmUpLaps = 6, FirstLap = 32;
     const float RivalGap = .035f;          // share of a lap the rival is behind
     const int MiniPerSector = LapTiming.MiniSectors / LapTiming.Sectors;
-
-    /// <summary>Upshift points in km/h: gear n is used up to GearTop[n - 1].</summary>
-    static readonly float[] GearTop = { 85f, 125f, 160f, 195f, 230f, 265f, 300f, float.MaxValue };
+    /// <summary>Pace of the lap shown (above 1 = quicker than usual): its sectors come out purple or green.</summary>
+    const float ShownLapPace = 1.011f;
 
     struct Corner
     {
@@ -82,8 +83,17 @@ public sealed class ODMockTelemetry
         return ends;
     }
 
+    /// <summary>Seed of the simulation: the previews are the same at every launch.</summary>
+    const int Seed = 7;
+
     /// <summary>A made-up frame for the catalogue previews: six laps simulated, then the car somewhere on the seventh.</summary>
-    public static TelemetryFrame Sample() => new ODMockTelemetry().Frame;
+    public static TelemetryFrame Sample()
+    {
+        var state = Random.state;   // the game's own random sequence is left as it was
+        Random.InitState(Seed);
+        try { return new ODMockTelemetry().Frame; }
+        finally { Random.state = state; }
+    }
 
     TelemetryFrame Frame { get; } = new TelemetryFrame
     {
@@ -95,17 +105,20 @@ public sealed class ODMockTelemetry
             throttle = new float[TraceBins],
             brake = new float[TraceBins],
         },
-        timing = NewTiming("VER", "3671C6"),
-        rival = NewTiming("HAM", "E8002D"),   // second car, to compare mini-sectors
+        timing = NewTiming("VER", 1, "3671C6"),
+        rival = NewTiming("HAM", 44, "E8002D"),   // second car, to compare mini-sectors
     };
 
     LapTrace Trace => Frame.trace;
     LapTiming Timing => Frame.timing;
     LapTiming Rival => Frame.rival;
 
-    static LapTiming NewTiming(string code, string colour)
+    static LapTiming NewTiming(string code, int number, string colour)
     {
-        var timing = new LapTiming { driverCode = code, teamColor = ODDesign.Hex(colour), lap = FirstLap - WarmUpLaps };
+        var timing = new LapTiming
+        {
+            driverCode = code, driverNumber = number, teamColor = ODDesign.Hex(colour), lap = FirstLap - WarmUpLaps,
+        };
         ResetLap(timing);
         for (int s = 0; s < LapTiming.Sectors; s++) timing.lastSectorTimes[s] = -1f;
         return timing;
@@ -151,6 +164,7 @@ public sealed class ODMockTelemetry
         int laps = 0;
         for (int i = 0; i < 60 * 900 && laps < WarmUpLaps; i++)
             if (Simulate(step)) laps++;
+        _pace = ShownLapPace;   // the corners keep their own random factor: a mix of colours, not all purple
         for (int i = 0; i < 60 * PreviewSeconds; i++) Simulate(step);
         Publish();
     }
@@ -335,21 +349,13 @@ public sealed class ODMockTelemetry
     // Feed
     // ═══════════════════════════════════════════════════════════════════════
 
+    /// <summary>The car's state now, written into the frame the previews show.</summary>
     void Publish()
     {
-        int gear = 1;
-        while (gear < GearTop.Length && _speed > GearTop[gear - 1]) gear++;
-        float low = gear > 1 ? GearTop[gear - 2] : 0f;
-        float high = gear < GearTop.Length ? GearTop[gear - 1] : TopSpeed;
-        float rpm = Mathf.Lerp(9200f, 12100f, Mathf.InverseLerp(low, high, _speed));
         float share = _distance / LapLength;
-
         Frame.car = new CarTelemetry
         {
             speedKmh = _speed,
-            gear = gear,
-            rpm = rpm,
-            maxRpm = MaxRpm,
             throttle = _throttle,
             brake = _brake,
             lapDistance = share,

@@ -87,8 +87,8 @@ public sealed class ODWidgetSpace : MonoBehaviour
     /// <summary>Backend telemetry shown by every placed widget; the race page picks its source.</summary>
     public ODTelemetryFeed Feed => _feed;
 
+    /// <summary>How many widgets of catalogue id <paramref name="id"/> are in the space.</summary>
     public int CountOf(string id) => _placed.FindAll(p => p.id == id).Count;
-
 
     /// <summary>The (empty) space and its feed; widgets are sized from <paramref name="raceWindow"/>'s scale.</summary>
     public static ODWidgetSpace Create(RectTransform raceWindow)
@@ -151,21 +151,10 @@ public sealed class ODWidgetSpace : MonoBehaviour
         return widget;
     }
 
-    /// <summary>What <paramref name="widget"/> follows in <paramref name="slot"/> (0 followed, 1 compared).</summary>
-    public WidgetTarget TargetOf(ODTelemetryWidget widget, int slot = 0)
-    {
-        var targets = _placed.Find(p => p.widget == widget)?.targets;
-        return targets != null && slot < targets.Length ? targets[slot] : WidgetTarget.Position(slot + 1);
-    }
-
-    /// <summary>Makes <paramref name="widget"/> follow <paramref name="target"/> in <paramref name="slot"/> (0 followed, 1 compared).</summary>
-    public void Assign(ODTelemetryWidget widget, WidgetTarget target, int slot = 0)
-    {
-        var placed = _placed.Find(p => p.widget == widget);
-        if (placed != null) Assign(placed, slot, target);
-    }
-
-    /// <summary>One slot; a car already in the other slot swaps places with it rather than being shown twice.</summary>
+    /// <summary>
+    /// Makes <paramref name="placed"/> follow <paramref name="target"/> in <paramref name="slot"/> (0 followed,
+    /// 1 compared); a car already in the other slot swaps places with it rather than being shown twice.
+    /// </summary>
     void Assign(Placed placed, int slot, WidgetTarget target)
     {
         var targets = placed.targets;
@@ -252,13 +241,7 @@ public sealed class ODWidgetSpace : MonoBehaviour
         if (gameObject.activeSelf != visible) gameObject.SetActive(visible);
     }
 
-    /// <summary>Takes <paramref name="widget"/> out of the space (its × button does it too).</summary>
-    public void Remove(ODTelemetryWidget widget)
-    {
-        var placed = _placed.Find(p => p.widget == widget);
-        if (placed != null) Remove(placed);
-    }
-
+    /// <summary>Takes a widget out of the space (its × button).</summary>
     void Remove(Placed placed)
     {
         if (_pickerFor == placed) ClosePicker();
@@ -329,7 +312,7 @@ public sealed class ODWidgetSpace : MonoBehaviour
         {
             placed.status = status;
             placed.message = message;
-            placed.widget.ShowStatus(status, message, null);
+            placed.widget.ShowStatus(status, message);
         }
         if (status == TelemetryStatus.Ready) placed.widget.Show(placed.frame);
     }
