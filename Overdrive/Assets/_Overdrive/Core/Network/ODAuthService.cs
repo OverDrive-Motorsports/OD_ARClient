@@ -16,6 +16,8 @@ public static class ODAuthService
     public static event Action Changed;
     static Session _session;
     static Task<bool> _refresh;
+    static ODGoogleAuthorization _google;
+    public static bool GoogleSignInPending => _google != null && _google.Version == Version && _google.Scope == Scope && DateTime.UtcNow < _google.Deadline;
     static string Scope => ODApiConfig.Instance.AuthBaseUrl + "|" + ODApiConfig.Instance.BaseUrl;
 
     sealed class Session
@@ -27,7 +29,7 @@ public static class ODAuthService
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
-        IsAuthenticated = false; Email = null; _session = null; _refresh = null; Changed = null; Version = 0;
+        IsAuthenticated = false; Email = null; _session = null; _refresh = null; _google = null; Changed = null; Version = 0;
     }
 
     /// <summary>Always revalidate saved credentials with the backend before opening any application window.</summary>
@@ -67,6 +69,45 @@ public static class ODAuthService
     {
         if (_refresh != null) return _refresh;
         return _refresh = RefreshCoreAsync();
+    }
+
+    /// <summary>The backend owns the Google client credentials, state signature and code exchange.</summary>
+    public static async Task<string> BeginGoogleAsync(bool createAccount = false)
+    {
+        Logout();
+        int version = Version;
+        string scope = Scope;
+        var providers = await SendJsonAsync("/oauth/providers", null);
+        bool enabled = false;
+        if (providers is JArray list)
+            foreach (var provider in list) if ((string)provider["id"] == "google") enabled = true;
+        if (!enabled) throw new InvalidOperationException("Google sign-in is not enabled on this server yet.");
+        var data = await SendAsync("/oauth/providers/google/authorize", null);
+        if (version != Version || scope != Scope) throw new InvalidOperationException("Google sign-in cancelled. Please start again.");
+        _google = new ODGoogleAuthorization(data, version, scope, createAccount);
+        return _google.Url;
+    }
+
+    public static bool IsGoogleCallback(string url) => ODGoogleAuthorization.IsCallback(url);
+
+    /// <summary>Consume a pending callback only once; never grant access from a link or Google token alone.</summary>
+    public static async Task<bool> CompleteGoogleAsync(string url)
+    {
+        if (!IsGoogleCallback(url) || _google == null) return false;
+        var flow = _google;
+        _google = null;
+        if (flow.Version != Version || flow.Scope != Scope || DateTime.UtcNow >= flow.Deadline)
+            throw new InvalidOperationException("Google sign-in expired. Please start again.");
+        string code = flow.ReadCode(url);
+        var data = await SendAsync(flow.Register ? "/oauth/google/register" : "/oauth/google/login",
+            new JObject { ["code"] = code, ["state"] = flow.State, ["codeVerifier"] = flow.Verifier });
+        var session = Parse(data, null);
+        if (flow.Version != Version || flow.Scope != Scope)
+            throw new InvalidOperationException("Google sign-in cancelled. Please start again.");
+        session.Email = (string)data["email"] ?? "Google account";
+        session.Scope = flow.Scope;
+        Commit(session);
+        return true;
     }
 
     static async Task<bool> RefreshCoreAsync()
@@ -117,7 +158,7 @@ public static class ODAuthService
 
     public static void Logout()
     {
-        ++Version; _session = null; _refresh = null; Email = null; IsAuthenticated = false;
+        ++Version; _session = null; _refresh = null; _google = null; Email = null; IsAuthenticated = false;
         ODAuthStorage.Clear(); Changed?.Invoke();
     }
 
@@ -150,11 +191,18 @@ public static class ODAuthService
 
     static async Task<JObject> SendAsync(string path, JObject payload)
     {
+        var result = await SendJsonAsync(path, payload);
+        if (result is JObject data) return data;
+        throw new InvalidOperationException("The authentication service returned an invalid response.");
+    }
+
+    static async Task<JToken> SendJsonAsync(string path, JObject payload)
+    {
         string url = ODApiConfig.Instance.AuthBaseUrl + path;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && uri.Scheme != "http"))
             throw new InvalidOperationException("Check the authentication service URL in API Config.");
-        using var request = new UnityWebRequest(url, "POST");
-        request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload.ToString(Newtonsoft.Json.Formatting.None)));
+        using var request = new UnityWebRequest(url, payload == null ? "GET" : "POST");
+        if (payload != null) request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload.ToString(Newtonsoft.Json.Formatting.None)));
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
         request.SetRequestHeader("Accept", "application/json");
@@ -163,12 +211,22 @@ public static class ODAuthService
         catch { throw new InvalidOperationException("Cannot reach the authentication service. Please try again."); }
         if (request.result != UnityWebRequest.Result.Success)
         {
+            if (path.StartsWith("/oauth/", StringComparison.Ordinal))
+            {
+                string errorCode = null;
+                try { errorCode = (string)JObject.Parse(request.downloadHandler.text)["error"]?["code"]; } catch { }
+                if (path == "/oauth/google/login" && request.responseCode == 404 && errorCode == "OAUTH_ACCOUNT_NOT_FOUND")
+                    throw new ODGoogleAccountNotLinkedException();
+                if (request.responseCode == 404) throw new InvalidOperationException("Google sign-in is not available on this server.");
+                if (request.responseCode == 409) throw new InvalidOperationException("This account already exists. Use Sign in with Google or your email and password.");
+                if (request.responseCode == 401 || request.responseCode == 403) throw new InvalidOperationException("Google sign-in was rejected or expired. Please start again.");
+            }
             if (request.responseCode == 401 || request.responseCode == 403)
                 throw new InvalidOperationException("Email or password incorrect, or session expired.");
             if (request.responseCode == 429) throw new InvalidOperationException("Too many attempts. Please wait and try again.");
             throw new InvalidOperationException("Authentication unavailable. Check the service address and try again.");
         }
-        try { return JObject.Parse(request.downloadHandler.text); }
+        try { return JToken.Parse(request.downloadHandler.text); }
         catch { throw new InvalidOperationException("The authentication service returned an invalid response."); }
     }
 }

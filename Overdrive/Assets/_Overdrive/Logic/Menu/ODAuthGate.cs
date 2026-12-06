@@ -12,6 +12,8 @@ public sealed class ODAuthGate : MonoBehaviour
     public LeftWristNavigation wrist;
     public OverdriveMainMenu menu;
     bool _busy, _open;
+    bool _googleActive, _googleWaiting, _googleHandling, _createGoogleAccount;
+    int _googleAttempt;
 
     void Awake()
     {
@@ -19,6 +21,8 @@ public sealed class ODAuthGate : MonoBehaviour
         Lock();
         if (login == null) { enabled = false; Debug.LogError("[Auth] Login window is not connected. Application remains locked."); return; }
         login.Submitted += Submit;
+        login.GoogleSubmitted += SubmitGoogle;
+        Application.deepLinkActivated += GoogleCallback;
         ODAuthService.Changed += SessionChanged;
         _busy = true;
         login.SetBusy(true, "Preparing sign-in…");
@@ -65,8 +69,82 @@ public sealed class ODAuthGate : MonoBehaviour
         finally
         {
             password = null; _busy = false;
-            if (login != null) { login.ClearPassword(); if (!ODAuthService.IsAuthenticated) login.email.interactable = login.password.interactable = login.submit.interactable = true; }
+            if (login != null)
+            {
+                login.ClearPassword();
+                if (!ODAuthService.IsAuthenticated)
+                {
+                    string status = login.message.text; var colour = login.message.color;
+                    login.SetBusy(false, status); login.message.color = colour;
+                }
+            }
         }
+    }
+
+    async void SubmitGoogle()
+    {
+        if (_googleActive) { CancelGoogle("Google sign-in cancelled."); return; }
+        if (_busy) return;
+        int attempt = ++_googleAttempt;
+        _busy = _googleActive = true;
+        login.ClearPassword(); login.SetBusy(true, "Preparing Google sign-in…");
+        try
+        {
+            string url = await ODAuthService.BeginGoogleAsync(_createGoogleAccount);
+            if (this == null || attempt != _googleAttempt) return;
+            _googleWaiting = true;
+            login.SetGoogleWaiting();
+            Application.OpenURL(url);
+        }
+        catch (System.Exception error)
+        {
+            if (this == null || attempt != _googleAttempt) return;
+            CancelGoogle(error.Message);
+            login.message.color = ODDesign.Destructive;
+        }
+    }
+
+    async void GoogleCallback(string url)
+    {
+        if (!_googleActive || _googleHandling || !ODAuthService.IsGoogleCallback(url)) return;
+        int attempt = _googleAttempt;
+        _googleHandling = true; _googleWaiting = false;
+        login.SetBusy(true, "Completing Google sign-in…");
+        string errorMessage = null;
+        try
+        {
+            if (!await ODAuthService.CompleteGoogleAsync(url)) errorMessage = "Start Google sign-in again.";
+            _createGoogleAccount = false;
+        }
+        catch (ODGoogleAccountNotLinkedException error) { _createGoogleAccount = true; errorMessage = error.Message; }
+        catch (System.Exception error) { _createGoogleAccount = false; errorMessage = error.Message; }
+        finally
+        {
+            if (this != null && attempt == _googleAttempt)
+            {
+                _busy = _googleActive = _googleWaiting = _googleHandling = false;
+                login.SetGoogleAccountCreation(_createGoogleAccount);
+                if (!ODAuthService.IsAuthenticated)
+                {
+                    ODAuthService.Logout();
+                    login.SetBusy(false, errorMessage ?? "Sign in to access Overdrive.");
+                    if (errorMessage != null) login.message.color = ODDesign.Destructive;
+                }
+            }
+        }
+    }
+
+    void Update()
+    {
+        if (_googleWaiting && !ODAuthService.GoogleSignInPending) CancelGoogle("Google sign-in expired. Please start again.");
+    }
+
+    void CancelGoogle(string status)
+    {
+        ++_googleAttempt;
+        _busy = _googleActive = _googleWaiting = _googleHandling = false;
+        ODAuthService.Logout();
+        if (login != null) { login.SetGoogleAccountCreation(_createGoogleAccount); login.SetBusy(false, status); }
     }
 
     void SessionChanged()
@@ -111,7 +189,9 @@ public sealed class ODAuthGate : MonoBehaviour
     }
     void OnDestroy()
     {
+        Application.deepLinkActivated -= GoogleCallback;
         ODAuthService.Changed -= SessionChanged;
-        if (login != null) login.Submitted -= Submit;
+        if (_googleActive) { ++_googleAttempt; ODAuthService.Logout(); }
+        if (login != null) { login.Submitted -= Submit; login.GoogleSubmitted -= SubmitGoogle; }
     }
 }

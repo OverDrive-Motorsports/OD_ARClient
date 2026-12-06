@@ -7,13 +7,15 @@ using UnityEngine.UI;
 public sealed class ODLoginView : MonoBehaviour
 {
     public TMP_InputField email, password;
-    public Button submit;
+    public Button submit, google;
     public TextMeshProUGUI message;
     public event Action Submitted;
+    public event Action GoogleSubmitted;
     RectTransform _keyboard;
     TMP_InputField _target;
     bool _shift, _symbols;
     bool _built;
+    bool _createGoogleAccount;
 
     void OnEnable() => ODPassthroughBlur.Acquire(this);
     void OnDisable() => ODPassthroughBlur.Release(this);
@@ -25,6 +27,7 @@ public sealed class ODLoginView : MonoBehaviour
         if (email != null && password != null && submit != null && message != null)
         {
             _keyboard = transform.Find("VRKeyboard") as RectTransform;
+            BuildGoogleControls();
             Wire();
             return;
         }
@@ -46,7 +49,22 @@ public sealed class ODLoginView : MonoBehaviour
         message.textWrappingMode = TextWrappingModes.Normal;
         message.overflowMode = TextOverflowModes.Overflow;
         _keyboard = ODRuntimeUI.Rect(transform, "VRKeyboard", 40, 622, 680, 316);
+        BuildGoogleControls();
         Wire();
+    }
+
+    void BuildGoogleControls()
+    {
+        if (google == null) google = transform.Find("GoogleSignIn")?.GetComponent<Button>();
+        if (google == null)
+        {
+            ODRuntimeUI.Fill(transform, "GoogleDividerLeft", 48, 565, 300, 1, ODDesign.Tertiary, 0);
+            ODRuntimeUI.Text(transform, "GoogleDividerLabel", "OR", 348, 552, 64, 28, 14, centered: true, color: ODDesign.Secondary);
+            ODRuntimeUI.Fill(transform, "GoogleDividerRight", 412, 565, 300, 1, ODDesign.Tertiary, 0);
+            google = Button("GoogleSignIn", "Sign in with Google", 48, 590, 664, 64);
+        }
+        ((RectTransform)message.transform).anchoredPosition = new Vector2(48, -670);
+        if (_keyboard != null) _keyboard.anchoredPosition = new Vector2(40, -740);
     }
 
     void Wire()
@@ -63,6 +81,7 @@ public sealed class ODLoginView : MonoBehaviour
             reveal.GetComponentInChildren<TextMeshProUGUI>().text = hidden ? "Hide" : "Show";
         });
         submit.onClick.AddListener(() => Submitted?.Invoke());
+        google.onClick.AddListener(() => GoogleSubmitted?.Invoke());
         password.onSubmit.AddListener(_ => Submitted?.Invoke());
         RebuildKeyboard();
         _keyboard.gameObject.SetActive(false);
@@ -156,16 +175,29 @@ public sealed class ODLoginView : MonoBehaviour
     {
         if (_keyboard != null) _keyboard.gameObject.SetActive(visible);
         var rect = (RectTransform)transform;
-        rect.sizeDelta = new Vector2(760, visible ? 940 : 624);
+        rect.sizeDelta = new Vector2(760, visible ? 1058 : 742);
         var clip = GetComponent<Oculus.Interaction.Surfaces.BoundsClipper>();
         if (clip != null) { clip.Position = new Vector3(rect.rect.center.x, rect.rect.center.y, 0); clip.Size = new Vector3(rect.rect.width, rect.rect.height, .01f); }
     }
     public void SetBusy(bool busy, string status)
     {
-        email.interactable = password.interactable = submit.interactable = !busy;
+        email.interactable = password.interactable = submit.interactable = google.interactable = !busy;
+        GoogleLabel(_createGoogleAccount ? "Create account with Google" : "Sign in with Google");
         message.text = status; message.color = ODDesign.Secondary;
         if (busy) SetKeyboard(false);
     }
+    public void SetGoogleWaiting()
+    {
+        SetBusy(true, "Continue in your browser, then return to Overdrive.");
+        google.interactable = true;
+        GoogleLabel("Cancel Google sign-in");
+    }
+    public void SetGoogleAccountCreation(bool createAccount)
+    {
+        _createGoogleAccount = createAccount;
+        GoogleLabel(createAccount ? "Create account with Google" : "Sign in with Google");
+    }
+    void GoogleLabel(string value) => google.GetComponentInChildren<TextMeshProUGUI>().text = value;
     public void ClearPassword()
     {
         password.text = ""; password.contentType = TMP_InputField.ContentType.Password; password.ForceLabelUpdate();

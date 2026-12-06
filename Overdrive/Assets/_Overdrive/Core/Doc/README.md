@@ -50,7 +50,38 @@ thread, so callers can touch the scene right after an `await`.
   version accepting auth-service JWTs, and HTTPS outside local development.
 - The old `authToken` field is not used. JSON requests and replay downloads use
   the user JWT and the same bounded refresh policy; health probes stay public.
-- Google sign-in is a separate follow-up; this first implementation is email/password.
+- Google sign-in uses the auth-service OAuth flow, not a Google SDK or a shared
+  gateway token. The browser URL comes from `GET /oauth/providers/google/authorize`
+  after checking `GET /oauth/providers`. The app keeps state + PKCE verifier only
+  in memory and sends `{code, state, codeVerifier}` to `POST /oauth/google/login`.
+  The resulting backend session uses the same storage, refresh and access gate.
+- A missing linked account (`OAUTH_ACCOUNT_NOT_FOUND`) offers an explicit
+  **Create account with Google** retry. It obtains a fresh authorization before
+  `/oauth/google/register`; a consumed code is never reused. This does not
+  silently link a Google identity to an existing password account.
+
+### Google deployment prerequisite (not yet supplied)
+
+The backend `Dev` has the OAuth endpoints but no callback page. Configure its
+`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and
+`GOOGLE_OAUTH_REDIRECT_URL` on the server, never in Unity. The redirect URL must
+match the Google web client's registered HTTPS URL. It must serve a callback page
+which forwards **only** `code` + `state` (or `error` + `state`) to
+`overdrive://auth/google?...`, preferably via an explicit **Return to Overdrive**
+link. Do not exchange the code in that page: the VR client performs the exchange
+through the backend. Do not log query strings, load analytics/third-party content,
+cache the page, or expose the PKCE verifier/session tokens there. Use a restrictive
+referrer policy. Google does not accept a custom Android scheme as a direct
+replacement for the web redirect.
+
+The Android manifest routes the final app link to Unity's `deepLinkActivated`.
+The app validates the route, state, lifetime and session generation, ignores
+unsolicited/duplicate callbacks and stays locked until backend validation succeeds.
+Users can cancel; abandoned attempts expire after ten minutes. An app restart
+discards the attempt, so sign-in must restart. There is no Google client secret
+or OAuth state persistence in the app. Editor checks can inject the callback, but
+the actual HTTPS relay, Google consent and browser-to-Quest return require a
+configured backend and headset validation. No new hosted page is deployed here.
 
 The headset reaches the backend through the machine's LAN IP
 (`deviceBaseUrl`); plain HTTP is allowed in Player Settings for that.
