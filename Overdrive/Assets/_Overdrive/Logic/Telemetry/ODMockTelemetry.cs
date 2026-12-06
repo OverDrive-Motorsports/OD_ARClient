@@ -117,7 +117,10 @@ public sealed class ODMockTelemetry
     {
         var timing = new LapTiming
         {
-            driverCode = code, driverNumber = number, teamColor = ODDesign.Hex(colour), lap = FirstLap - WarmUpLaps,
+            driverCode = code,
+            driverNumber = number,
+            teamColor = ODDesign.Hex(colour),
+            lap = FirstLap - WarmUpLaps,
         };
         ResetLap(timing);
         for (int s = 0; s < LapTiming.Sectors; s++) timing.lastSectorTimes[s] = -1f;
