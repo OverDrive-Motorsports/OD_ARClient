@@ -34,11 +34,14 @@ public sealed class ODVideoIcon : MaskableGraphic
                 Line(v, .15f, .67f, .85f, .67f); Line(v, .15f, .67f, .36f, .88f); Line(v, .15f, .67f, .36f, .46f);
                 Line(v, .85f, .3f, .15f, .3f); Line(v, .85f, .3f, .64f, .51f); Line(v, .85f, .3f, .64f, .09f); break;
             case Kind.Expand:
-                for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++)
+                for (int x = 0; x < 2; x++)
+                {
+                    for (int y = 0; y < 2; y++)
                     {
                         float a = x == 0 ? .17f : .83f, b = y == 0 ? .17f : .83f;
                         Line(v, a, b, a + (x == 0 ? .22f : -.22f), b); Line(v, a, b, a, b + (y == 0 ? .22f : -.22f));
                     }
+                }
                 break;
             case Kind.Map:
                 Line(v, .12f, .2f, .12f, .74f); Line(v, .12f, .74f, .37f, .88f); Line(v, .37f, .88f, .63f, .74f);

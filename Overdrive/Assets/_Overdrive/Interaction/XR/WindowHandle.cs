@@ -105,8 +105,11 @@ public class WindowHandle : MonoBehaviour
     private void PrimeHands()
     {
         _handPressed.Clear();
-        if (_hands != null) foreach (var hand in _hands)
-                if (hand != null) _handPressed[hand] = hand.IsTracked && hand.GetFingerIsPinching(OVRHand.HandFinger.Index);
+        if (_hands == null) return;
+        foreach (var hand in _hands)
+        {
+            if (hand != null) _handPressed[hand] = hand.IsTracked && hand.GetFingerIsPinching(OVRHand.HandFinger.Index);
+        }
     }
 
     private void Update()
