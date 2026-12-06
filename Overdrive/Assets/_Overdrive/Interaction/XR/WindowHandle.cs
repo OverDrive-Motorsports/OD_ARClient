@@ -106,7 +106,7 @@ public class WindowHandle : MonoBehaviour
     {
         _handPressed.Clear();
         if (_hands != null) foreach (var hand in _hands)
-            if (hand != null) _handPressed[hand] = hand.IsTracked && hand.GetFingerIsPinching(OVRHand.HandFinger.Index);
+                if (hand != null) _handPressed[hand] = hand.IsTracked && hand.GetFingerIsPinching(OVRHand.HandFinger.Index);
     }
 
     private void Update()
