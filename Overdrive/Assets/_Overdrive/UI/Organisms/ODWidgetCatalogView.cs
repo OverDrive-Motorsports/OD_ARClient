@@ -55,13 +55,6 @@ public class ODWidgetCatalogView : MonoBehaviour
     const float CardNameH = 44f, CardH = CardPad + CardPreview + 10f + CardNameH + 12f;
 
     /// <summary>Plain grey glass: no blue / gold corner glow behind the catalogue.</summary>
-    static readonly ODChampionshipTheme.Palette PlainGlass = new ODChampionshipTheme.Palette
-    {
-        accent = D.Blue,
-        topLeft = D.Hex("3A3A3C"),
-        middle = D.Night,
-        bottomRight = D.Night,
-    };
 
     bool _built;
     RectTransform _side, _main, _detail;
@@ -102,7 +95,7 @@ public class ODWidgetCatalogView : MonoBehaviour
         var window = ODRuntimeUI.Stretch(root, "Window").gameObject.AddComponent<ODHomepageSurface>();
         window.color = Color.white;
         window.raycastTarget = true;
-        ODChampionshipTheme.ApplyBackground(window, PlainGlass);
+        ODTelemetryStyle.ApplyGlass(window);   // even tint, no gradient, like the widgets
 
         BuildSideBar(root);
         BuildMain(root);
@@ -354,7 +347,7 @@ public class ODWidgetCatalogView : MonoBehaviour
         _addIcon.color = D.Ink;
         _footnote.text = justAdded
             ? "Added in front of you. Grab the bar under it to move it."
-            : "Grab the bar under a widget to move it, × to remove it.";
+            : "Driver pill: change the car. Under the widget: the bar moves it, the dot removes it.";
     }
 
     /// <summary>Still preview of <paramref name="widget"/> in <paramref name="format"/>, centred in the preview box. Built once.</summary>

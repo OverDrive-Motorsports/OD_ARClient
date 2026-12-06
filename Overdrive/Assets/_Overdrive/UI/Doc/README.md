@@ -9,7 +9,7 @@ decisions and never access the backend directly.
 
 ```
 UI/
-├── Atoms/       Small runtime graphics (RoundedImage, ODHomepageSurface, ODNavigationIcon, ODTrackLine, ODToggleSwitch, ODFadeIn)
+├── Atoms/       Small runtime graphics (RoundedImage, ODHomepageSurface, ODNavigationIcon, ODTrackLine, ODToggleSwitch, ODFadeIn, ODCloseDot)
 ├── Molecules/   ODSegmentedControl, ContentGridItem
 ├── Organisms/   Page sections (ODChampionshipPanel, tiles, profile, calendar, tab bar, replay track map, error popup, driver picker...)
 ├── Telemetry/   Telemetry widgets (see below)
@@ -71,8 +71,10 @@ navigation bar follow the Canva design "OverDrive VR – v2" (pages
   close button returns to the race in one action. "Add to my space" puts the
   widget, live, in front of the user
   (`Logic/Telemetry/ODWidgetSpace`), beside the catalogue rather than behind
-  it: a window of its own with the window bar under it to move it and a ×
-  button to remove it.
+  it: a window of its own with a Horizon OS-style control bar centred under
+  it — the grab handle (hidden at rest, shown while the widget is pointed at)
+  and, on its right, a dot (shown and hidden with the handle) that grows into a × button under the ray
+  (`Atoms/ODCloseDot`) and removes the widget.
 
 ## Driver picker
 
@@ -97,9 +99,12 @@ Design "Widgets télémétrie". Every widget derives from
 
 - two formats (`WidgetFormat`, declared in Data `WidgetCatalog.cs`): Small 440 x 440, Large 920 x 440 design px, so
   they line up in a grid (`ODTelemetryStyle.SizeOf`);
-- the frame: frosted glass card like the other windows
-  (`ODChampionshipTheme.ApplyBackground`, radius 52), translucent recessed
-  boxes inside (`Panel`);
+- the frame: frosted glass card with one even tint — no gradient, no sheen,
+  even rim (`ODTelemetryStyle.ApplyGlass` → `ODChampionshipTheme.ApplyPlainGlass`,
+  also used by the catalogue window and the driver picker), radius 52,
+  translucent recessed boxes inside (`Panel`); in the catalogue the previews
+  are light cards (`Nest`), not a second frosted glass that would look like a
+  hole through the window;
 - the header: caps title and followed-driver pill with team colour, code and
   number ("VER 1", or "VER 1 / HAM" with the compared car in gold), written
   from each frame (`LapTiming.driverCode` / `driverNumber`); in the space the pill opens the driver

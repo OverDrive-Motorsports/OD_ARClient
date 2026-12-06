@@ -38,6 +38,17 @@ public class WindowHandle : MonoBehaviour
     /// the space); 0 keeps the design bar. Set from code before Start, never serialized.
     /// </summary>
     [System.NonSerialized] public float barWidth;
+    /// <summary>Bar thickness (m) for those windows; 0 keeps the design bar. Set from code before Start.</summary>
+    [System.NonSerialized] public float barThickness;
+
+    /// <summary>
+    /// Horizon OS bar: hidden at rest, it shows while the window is pointed at (ray or finger on its
+    /// canvas, or near the bar) and turns full white with the ray on it. Off for the scene windows.
+    /// Set from code before Start, never serialized.
+    /// </summary>
+    [System.NonSerialized] public bool hiddenAtRest;
+    /// <summary>Hidden-at-rest bar: fade in / out time, and how long it stays after the pointer leaves.</summary>
+    const float ShowSeconds = .1f, HoldSeconds = .3f;
 
     public Color idleColor = new Color(1f, 1f, 1f, 0.85f);
     public Color hoverColor = new Color(0.85f, 0.70f, 0.20f, 1f);
@@ -51,6 +62,8 @@ public class WindowHandle : MonoBehaviour
 
     /// <summary>A ray or fingertip is on the bar (ornaments appear while it is).</summary>
     public bool IsHovered { get; private set; }
+    /// <summary>How visible the bar is (0 hidden … 1 shown); always 1 unless hiddenAtRest. Its buttons follow it.</summary>
+    public float Visibility => _shown;
     public bool IsGrabbed => _grabbed;
 
     // ── runtime ───────────────────────────────────────────────────────────────
@@ -69,6 +82,11 @@ public class WindowHandle : MonoBehaviour
 
     private RayInteractor[] _rays;
     private OVRHand[] _hands;
+
+    // hidden-at-rest bar
+    private IInteractableView[] _views;   // the canvas' own ray / poke interactables
+    private float _shown = 1f, _held;
+    private Color _tint;
 
     // ── lifecycle ─────────────────────────────────────────────────────────────
     private void Start()
@@ -95,7 +113,11 @@ public class WindowHandle : MonoBehaviour
         EndGrab();
     }
 
-    private void LateUpdate() => FollowTarget();
+    private void LateUpdate()
+    {
+        FollowTarget();
+        ShowWhenPointed();
+    }
 
     // ── pill ────────────────────────────────────────────────────────────────────
     /// <summary>
@@ -112,7 +134,7 @@ public class WindowHandle : MonoBehaviour
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
 
         float inv = 1f / Mathf.Max(transform.lossyScale.x, 0.0001f);
-        var bar = barWidth > 0f ? new Vector2(barWidth, BarSize.y) : BarSize;
+        var bar = new Vector2(barWidth > 0f ? barWidth : BarSize.x, barThickness > 0f ? barThickness : BarSize.y);
         rect.sizeDelta = bar * inv;   // same bar on every window
 
         float halfH = GetComponent<RectTransform>().rect.height * 0.5f;
@@ -123,8 +145,27 @@ public class WindowHandle : MonoBehaviour
         _pillImage.cornerSegments = 12;
         _pillImage.raycastTarget = false;
         _pill = go.transform;
+        if (hiddenAtRest)
+        {
+            _views = GetComponents<IInteractableView>();
+            _shown = 0f;
+        }
         SetColor(idleColor);
         FollowTarget();
+    }
+
+    /// <summary>Hidden-at-rest bar: fades in while the window or the bar is pointed at, out a moment after.</summary>
+    private void ShowWhenPointed()
+    {
+        if (!hiddenAtRest || _pillImage == null) return;
+        bool pointed = _grabbed || IsHovered;
+        foreach (var view in _views)
+            if (view != null && (view.State == InteractableState.Hover || view.State == InteractableState.Select)) pointed = true;
+        _held = pointed ? HoldSeconds : _held - Time.deltaTime;
+        float target = _held > 0f ? 1f : 0f;
+        if (Mathf.Approximately(_shown, target)) return;
+        _shown = Mathf.MoveTowards(_shown, target, Time.deltaTime / ShowSeconds);
+        ApplyColor();
     }
 
     /// <summary>Keeps the pill centred just under the followed window, whose size changes between pages.</summary>
@@ -282,7 +323,11 @@ public class WindowHandle : MonoBehaviour
     private void SetColor(Color c)
     {
         if (_pillImage == null) return;
-        // Same on every window: white 62 % at rest, lit on gaze, full white while grabbed.
-        _pillImage.color = c == idleColor ? BarIdle : c == grabColor ? BarGrab : BarHover;
+        // Same on every window: white 62 % at rest, lit on gaze, full white while grabbed;
+        // a hidden-at-rest bar is full white as soon as the ray is on it.
+        _tint = c == idleColor ? BarIdle : c == grabColor || hiddenAtRest ? BarGrab : BarHover;
+        ApplyColor();
     }
+
+    private void ApplyColor() => _pillImage.color = new Color(_tint.r, _tint.g, _tint.b, _tint.a * _shown);
 }

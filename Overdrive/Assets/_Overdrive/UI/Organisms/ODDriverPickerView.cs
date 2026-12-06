@@ -219,7 +219,7 @@ public sealed class ODDriverPickerView : MonoBehaviour
         var glass = ODRuntimeUI.Stretch(panel, "Glass").gameObject.AddComponent<ODHomepageSurface>();
         glass.color = Color.white;
         glass.raycastTarget = true;   // the panel catches the ray: nothing behind it is hit through it
-        ODChampionshipTheme.ApplyBackground(glass, ODTelemetryStyle.Glass);
+        ODTelemetryStyle.ApplyGlass(glass);
         glass.cornerRadius = D.Px(ODTelemetryStyle.Radius);
         glass.shadowSize = 20f;
 

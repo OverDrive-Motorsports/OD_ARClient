@@ -6,9 +6,15 @@
  ## ODWidgetSpace - The telemetry widgets the user placed in their space
  ## from the catalogue ("Add to my space"). Each widget is a window of its
  ## own: a world canvas the size of its format (Small / Large) at 3/4 of the
- ## race window's scale, with the window bar under it to grab and move it
- ## anywhere (WindowHandle, it turns to face the user while dragged) and a
- ## round × button beside the bar to remove it.
+ ## race window's scale, with a control bar under it like the Horizon OS
+ ## system windows, centred under the card:
+ ##   ━━━━ handle ━━━━  •
+ ##   • handle — hidden at rest, shown while the widget is pointed at, full
+ ##     white with the ray on it; grab it to move the widget anywhere
+ ##     (WindowHandle: it turns the widget to face the user while dragged);
+ ##   • dot — shown and hidden with the handle; becomes a round × button
+ ##     under the ray (ODCloseDot) and removes the widget.
+ ## The bar and button have fixed sizes in metres, whatever the format.
  ## A new widget appears in front of the headset, a little below the eyes,
  ## on the spot of that row nearest the gaze (straight ahead, else right
  ## against what is there) that, seen from the head, covers neither another
@@ -40,10 +46,8 @@ public sealed class ODWidgetSpace : MonoBehaviour
     const float SizeRatio = .75f;
     /// <summary>Where a new widget appears: metres in front of the headset, below the eyes, gap between neighbours.</summary>
     const float Distance = 1f, Drop = .18f, SlotGap = .04f;
-    /// <summary>Strip under the card (design px) holding the window bar and the remove button.</summary>
-    const float StripPx = 88f, RemovePx = 64f;
-    /// <summary>Window bar width (m): the 1920-px windows' bar would be wider than a small widget.</summary>
-    const float BarWidth = .09f;
+    /// <summary>Control bar (m): handle width and thickness, gap under the card, close button (full size) and its gap to the handle.</summary>
+    const float BarWidth = .09f, BarThickness = .007f, BarGap = .012f, ButtonSize = .023f, ButtonGap = .008f;
     const float FadeSeconds = .18f;
     /// <summary>
     /// Metres the driver picker sits in front of its widget's plane: none to the eye, but the ray
@@ -112,10 +116,14 @@ public sealed class ODWidgetSpace : MonoBehaviour
         if (!gameObject.activeSelf) gameObject.SetActive(true);
         Vector2 size = SizeOf(format);
 
-        var canvas = ODPointableCanvas.Create("Widget " + id + " " + format, new Vector2(D.Px(size.x), D.Px(size.y + StripPx)));
+        float scale = (_raceWindow != null ? Mathf.Abs(_raceWindow.lossyScale.x) : .001f) * SizeRatio;
+        float metre = 1f / (scale * D.Px(1f));                       // design px per metre on this window
+        float barY = size.y + BarGap * metre, buttonPx = ButtonSize * metre;
+        float strip = barY - size.y + buttonPx * .5f + 8f;           // the canvas reaches under the close button
+
+        var canvas = ODPointableCanvas.Create("Widget " + id + " " + format, new Vector2(D.Px(size.x), D.Px(size.y + strip)));
         var window = canvas.transform;
         window.SetParent(transform, false);
-        float scale = (_raceWindow != null ? Mathf.Abs(_raceWindow.lossyScale.x) : .001f) * SizeRatio;
         window.localScale = Vector3.one * scale;   // before WindowHandle.Start sizes its bar from it
 
         var widget = ODTelemetryWidget.Create(type, window, 0f, 0f, format);
@@ -131,11 +139,16 @@ public sealed class ODWidgetSpace : MonoBehaviour
 
         var handle = canvas.gameObject.AddComponent<WindowHandle>();
         handle.barWidth = BarWidth;
+        handle.barThickness = BarThickness;
+        handle.hiddenAtRest = true;   // shown only while the widget is pointed at
+        handle.followGap = BarGap;
         handle.followTarget = (RectTransform)widget.transform;   // the bar sits under the card, not the strip
 
-        var remove = D.IconButton(window, "Remove", size.x - RemovePx, size.y + (StripPx - RemovePx) * .5f, RemovePx,
-            ODNavigationIcon.Symbol.Close, iconPx: 24f);
-        remove.onClick.AddListener(() => Remove(placed));
+        // Close dot right of the handle, on its line; it shows and hides with the handle.
+        float side = (BarWidth * .5f + ButtonGap) * metre, middle = size.x * .5f;
+        var close = ODCloseDot.Create(window, "Remove", middle + side, barY, buttonPx, ApplyGlass);
+        close.Visibility = () => handle.Visibility;
+        close.Clicked += () => Remove(placed);
 
         widget.EnablePicker();
         widget.DriverPillClicked += () => TogglePicker(placed);
@@ -143,7 +156,7 @@ public sealed class ODWidgetSpace : MonoBehaviour
             ? new[] { WidgetTarget.Position(1), WidgetTarget.Position(2) }
             : new[] { WidgetTarget.Leader };
 
-        Place(placed, Mathf.Abs(D.Px(size.y + StripPx) * scale) * .5f, avoid);
+        Place(placed, Mathf.Abs(D.Px(size.y + strip) * scale) * .5f, avoid);
         _placed.Add(placed);
         Refresh(placed);   // right away, not at the next publish: the current values, or why there are none
         UpdateBlur();
@@ -241,7 +254,7 @@ public sealed class ODWidgetSpace : MonoBehaviour
         if (gameObject.activeSelf != visible) gameObject.SetActive(visible);
     }
 
-    /// <summary>Takes a widget out of the space (its × button).</summary>
+    /// <summary>Takes a widget out of the space (its close dot).</summary>
     void Remove(Placed placed)
     {
         if (_pickerFor == placed) ClosePicker();

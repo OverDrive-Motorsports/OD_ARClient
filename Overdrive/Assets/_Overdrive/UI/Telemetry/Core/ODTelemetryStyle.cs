@@ -31,14 +31,28 @@ public static class ODTelemetryStyle
 
     // ── Colours ─────────────────────────────────────────────────────────────
 
-    /// <summary>Frosted window glass, neutral grey (no championship glow).</summary>
-    public static readonly ODChampionshipTheme.Palette Glass = new ODChampionshipTheme.Palette
+    /// <summary>Tint of the frosted glass of every telemetry surface: one neutral grey, no gradient.</summary>
+    public static readonly Color GlassTint = new Color(.30f, .30f, .32f, .64f);
+
+    /// <summary>Card glass of a widget, of the catalogue window and of the driver picker (ODChampionshipTheme.ApplyPlainGlass).</summary>
+    public static void ApplyGlass(ODHomepageSurface surface) => ODChampionshipTheme.ApplyPlainGlass(surface, GlassTint);
+
+    /// <summary>
+    /// A card drawn on another glass window (catalogue previews): a light even tint, no frosted room
+    /// behind it — the frosted shader would show the room through the window, like a hole — and no shadow.
+    /// </summary>
+    public static void ApplyNestedGlass(ODHomepageSurface surface)
     {
-        accent = D.Blue,
-        topLeft = D.Hex("3A3A3C"),
-        middle = D.Night,
-        bottomRight = D.Night,
-    };
+        surface.material = null;
+        surface.glass = true;
+        surface.useMiddle = false;
+        surface.topLeft = surface.bottomRight = new Color(1f, 1f, 1f, .07f);
+        surface.sheen = 0f;
+        surface.shadowSize = 0f;
+        surface.rimWidth = D.Px(1.5f);
+        surface.rimTop = surface.rimBottom = new Color(1f, 1f, 1f, .14f);
+        surface.SetVerticesDirty();
+    }
 
     public static readonly Color Ink = new Color(1f, 1f, 1f, .96f);        // values, throttle, traces
     public static readonly Color Label = new Color(1f, 1f, 1f, .62f);

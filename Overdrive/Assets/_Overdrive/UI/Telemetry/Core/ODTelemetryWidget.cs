@@ -6,8 +6,9 @@
  ## ODTelemetryWidget - Base of every telemetry widget. It owns what all of
  ## them share, so a widget only draws its own content and reacts to data:
  ##   • sizing: the two formats of ODTelemetryStyle, always the same frame;
- ##   • frame: frosted glass card like the other windows (blurred room
- ##     behind, ODChampionshipTheme.ApplyBackground), radius 52;
+ ##   • frame: frosted glass card (blurred room behind, one even tint, no
+ ##     gradient: ODTelemetryStyle.ApplyGlass), radius 52; Nest() turns it
+ ##     into a light card for when it sits on another window (previews);
  ##   • header: caps title, followed-driver pill with its team colour, code
  ##     and number ("▌VER 1 ⌄", or "▌VER 1 / ▌HAM" when the widget compares
  ##     two cars — ComparesRival —, the compared one in gold). In the space the pill is a button
@@ -195,6 +196,12 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
         enabled = false;   // no Update: the picture stays still
     }
 
+    /// <summary>
+    /// The widget is drawn on another glass window (catalogue previews): a light card instead of the
+    /// frosted room, which would look like a hole through that window.
+    /// </summary>
+    public void Nest() => ApplyNestedGlass(_glass);
+
     void Update()
     {
         if (_hasData) Tick(ODTime.Delta);
@@ -212,7 +219,7 @@ public abstract partial class ODTelemetryWidget : MonoBehaviour
         var glass = ODRuntimeUI.Stretch(card, "Glass").gameObject.AddComponent<ODHomepageSurface>();
         glass.color = Color.white;
         glass.raycastTarget = false;
-        ODChampionshipTheme.ApplyBackground(glass, Glass);
+        ApplyGlass(glass);
         glass.cornerRadius = D.Px(Radius);
         glass.shadowSize = 20f;
         _glass = glass;

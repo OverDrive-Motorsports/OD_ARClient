@@ -45,8 +45,12 @@ The widget's driver pill opens the driver picker
 in the widget's plane; it never opens on its own. A widget comparing two
 cars has two slots, "Followed" and "Compared": picking the followed car
 moves on to the compared one, and a car already in the other slot swaps
-places with it. One picker is open at a time; a choice closes it. The
-widget's × removes it. Saved layouts and presets are not done yet.
+places with it. One picker is open at a time; a choice closes it.
+Under each widget, a control bar like the Horizon OS system windows,
+centred and sized in metres: the grab handle, hidden at rest, shown while the
+widget is pointed at and full white under the ray (`WindowHandle.hiddenAtRest`),
+and on its right a dot, shown and hidden with it, that becomes a × button
+under the ray and removes the widget (`UI/Atoms/ODCloseDot`). Saved layouts and presets are not done yet.
 
 The feed resolves each target (`Resolve`), keeps the running order at the
 current time (`Order`: replay positions, or `/race/position` live) and fills

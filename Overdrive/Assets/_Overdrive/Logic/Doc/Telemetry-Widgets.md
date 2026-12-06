@@ -61,7 +61,11 @@ mockups (1920 x 1200 px window).
 | Colours shared by every widget (text, labels, tracks, grid, throttle blue, brake red, purple/green/yellow) | `UI/Telemetry/Core/ODTelemetryStyle.cs` — e.g. `ThrottleColour`, `Label`, `Well` |
 | Widget sizes, corner radius, side margin | `ODTelemetryStyle`: `Square`, `Gap`, `Radius`, `Pad` |
 | Number and time formats ("1:34.012", "+0.108", "5.4 km"), light digits | `ODTelemetryStyle`: `LapClock`, `Diff`, `Km`, `Digits`, `Light` |
+| Glass tint of widgets, catalogue and picker (flat, no gradient) | `ODTelemetryStyle`: `GlassTint`, `ApplyGlass`, `ApplyNestedGlass` (previews) |
 | Frosted card, header title, driver pill, status message | `UI/Telemetry/Core/ODTelemetryWidget.cs` (`Build`, `BuildPill`) |
+| Control bar under a placed widget (handle, close dot): sizes in metres | `Logic/Telemetry/ODWidgetSpace.cs`: `BarWidth`, `BarThickness`, `BarGap`, `ButtonSize`, `ButtonGap` |
+| Handle colours, hidden-at-rest fade and hold time, grab behaviour | `Interaction/XR/WindowHandle.cs`: `BarIdle`, `BarGrab`, `ShowSeconds`, `HoldSeconds` |
+| Close dot (dot size and colour, grow time, × disc) | `UI/Atoms/ODCloseDot.cs`: `DotRatio`, `DotColour`, `GrowSeconds` |
 | Building blocks (big readout, caps stat, name/value line, recessed box) | `ODTelemetryWidget.cs`: `Readout`, `Stat`, `Pair`, `Panel`, `Tint` |
 | Gauge bars, line charts, easing speed | `ODTelemetryWidget.Parts.cs`: `Bar`, `Trace` (line thickness 3.4 px), `Eased` |
 | One widget's layout | `UI/Telemetry/Widgets/ODXxxWidget.cs`: `BuildSmall` / `BuildLarge` |

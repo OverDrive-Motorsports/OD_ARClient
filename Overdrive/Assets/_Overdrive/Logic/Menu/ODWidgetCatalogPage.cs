@@ -201,6 +201,7 @@ public sealed class ODWidgetCatalogPage : MonoBehaviour
     {
         if (widget == null || !Widgets.TryGetValue(widget.id, out var type)) return null;
         var preview = ODTelemetryWidget.Create(type, parent, 0f, 0f, format);
+        preview.Nest();   // a card on the catalogue window, not a second frosted window
         preview.ShowStill(_sample ??= ODMockTelemetry.Sample());
         return preview;
     }
