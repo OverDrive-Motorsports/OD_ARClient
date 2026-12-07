@@ -8,7 +8,7 @@ server, never what the application does with the data (that's
 ```
 Core/
 ├── Network/    Gateway client (below)
-├── Resources/  ODApiConfig.asset — git-ignored, it holds the gateway token
+├── Resources/  ODApiConfig.asset — git-ignored local connection settings
 └── Services/   Global services (ODTime, ODPassthroughBlur)
 ```
 
@@ -18,7 +18,7 @@ Talks to the OverDrive gateway (`OD_Backend/gateway`, routes in
 `gateway/ROUTES.md`). Everything is `async`/`await` and stays on Unity's main
 thread, so callers can touch the scene right after an `await`.
 
-- `ODApiConfig` — gateway URL (Editor / headset), `GATEWAY_AUTH_TOKEN`,
+- `ODApiConfig` — gateway and auth-service URLs (Editor / headset),
   championship code, request timeout, download stall timeout, live polling
   period. Loaded from `Core/Resources/ODApiConfig.asset`: create it with
   *Assets > Create > Overdrive > API Config*.
@@ -33,6 +33,55 @@ thread, so callers can touch the scene right after an `await`.
     the backend's error code (`UPSTREAM_UNAVAILABLE`, `SESSION_NOT_FOUND`...).
 - `ODBackendApi` — one typed method per route the app uses, returning DTOs
   exactly as the backend sends them (`Data/DTO`). Nothing else.
+
+## User authentication
+
+- `ODAuthService`: email/password `/login`, session restore through `/refresh`,
+  JWT expiry and one shared refresh for concurrent 401s. Each API request is
+  retried at most once; logout discards late responses. No password is saved.
+- `ODAuthStorage`: Quest sessions use AES/GCM with a non-exportable AndroidKeyStore
+  key. Editor/other platforms keep sessions in memory only; there is no plaintext
+  fallback. Restoring a Quest session requires a successful backend refresh.
+- `ODAuthGate` locks the main menu, wrist navigation, TV and circuit windows until
+  authenticated. `ODLoginView` provides masked input and a ray/poke VR keyboard.
+  The Profile sign-out action locks these windows again.
+- Default auth service: port 3001; gateway: port 3000. `editorAuthBaseUrl` and
+  `deviceAuthBaseUrl` may override this (including a proxy prefix). Use the backend
+  version accepting auth-service JWTs, and HTTPS outside local development.
+- The old `authToken` field is not used. JSON requests and replay downloads use
+  the user JWT and the same bounded refresh policy; health probes stay public.
+- Google sign-in uses the auth-service OAuth flow, not a Google SDK or a shared
+  gateway token. The browser URL comes from `GET /oauth/providers/google/authorize`
+  after checking `GET /oauth/providers`. The app keeps state + PKCE verifier only
+  in memory and sends `{code, state, codeVerifier}` to `POST /oauth/google/login`.
+  The resulting backend session uses the same storage, refresh and access gate.
+- A missing linked account (`OAUTH_ACCOUNT_NOT_FOUND`) offers an explicit
+  **Create account with Google** retry. It obtains a fresh authorization before
+  `/oauth/google/register`; a consumed code is never reused. This does not
+  silently link a Google identity to an existing password account.
+
+### Google deployment prerequisite (not yet supplied)
+
+The backend `Dev` has the OAuth endpoints but no callback page. Configure its
+`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and
+`GOOGLE_OAUTH_REDIRECT_URL` on the server, never in Unity. The redirect URL must
+match the Google web client's registered HTTPS URL. It must serve a callback page
+which forwards **only** `code` + `state` (or `error` + `state`) to
+`overdrive://auth/google?...`, preferably via an explicit **Return to Overdrive**
+link. Do not exchange the code in that page: the VR client performs the exchange
+through the backend. Do not log query strings, load analytics/third-party content,
+cache the page, or expose the PKCE verifier/session tokens there. Use a restrictive
+referrer policy. Google does not accept a custom Android scheme as a direct
+replacement for the web redirect.
+
+The Android manifest routes the final app link to Unity's `deepLinkActivated`.
+The app validates the route, state, lifetime and session generation, ignores
+unsolicited/duplicate callbacks and stays locked until backend validation succeeds.
+Users can cancel; abandoned attempts expire after ten minutes. An app restart
+discards the attempt, so sign-in must restart. There is no Google client secret
+or OAuth state persistence in the app. Editor checks can inject the callback, but
+the actual HTTPS relay, Google consent and browser-to-Quest return require a
+configured backend and headset validation. No new hosted page is deployed here.
 
 The headset reaches the backend through the machine's LAN IP
 (`deviceBaseUrl`); plain HTTP is allowed in Player Settings for that.

@@ -8,6 +8,12 @@
         <category android:name="com.oculus.intent.category.VR" />
       </intent-filter>
       <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="overdrive" android:host="auth" android:path="/google" />
+      </intent-filter>
     </activity>
     <meta-data android:name="unityplayer.SkipPermissionsDialog" android:value="false" />
     <meta-data android:name="com.oculus.ossplash.background" android:value="passthrough-contextual" />
