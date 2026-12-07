@@ -97,8 +97,7 @@ public sealed class VideoPlayerController : MonoBehaviour
         if (standingsPanel != null) standingsPanel.SetActive(session);
         if (standingsHeading != null) standingsHeading.text = mode == ODSportPage.Mode.Replay
             ? "Race standings" : "Session standings";
-        if (titleLabel != null) titleLabel.text = videoPanel != null && videoPanel.GetComponent<ODVideoPlayerView>() != null
-            ? title : (mode == ODSportPage.Mode.Replay ? "TV Replay" : "TV Live") + " · " + title;
+        if (titleLabel != null) titleLabel.text = (mode == ODSportPage.Mode.Replay ? "TV Replay" : "TV Live") + " · " + title;
         if (!session) HideVideo();
         RefreshView();
     }
@@ -113,9 +112,13 @@ public sealed class VideoPlayerController : MonoBehaviour
         var canvas = videoPanel.GetComponent<Canvas>();
         if (canvas != null) canvas.worldCamera = Camera.main;
         _wantsPlayback = true;
-        LoadDrivers();
-        if (View != null) View.SyncSources();
-        StartRequestedStreams();
+        if (Application.isPlaying && videoPlayer != null)
+        {
+            if (videoPlayer.isPrepared) { ApplyVolume(); videoPlayer.Play(); }
+            else videoPlayer.Prepare();
+        }
+        if (playbackStatus != null) playbackStatus.text = videoPlayer != null && videoPlayer.isPrepared
+            ? "Sample video · No stream connected" : "Sample video · Loading…";
         UpdateControls();
     }
 
@@ -215,28 +218,18 @@ public sealed class VideoPlayerController : MonoBehaviour
                 _ = pair.Value.LoadAsync(_sessionId, pair.Key);
         SetPlaybackOnStreams();
         ApplyVolume();
+        if (_resumeTime > 0 && player.canSetTime) player.time = _resumeTime;
+        if (IsVisible && _wantsPlayback) player.Play();
+        if (playbackStatus != null) playbackStatus.text = "Sample video · No stream connected";
+        UpdateControls();
     }
 
     private async void LoadDrivers()
     {
-        if (!Application.isPlaying || _catalogueRequested || string.IsNullOrWhiteSpace(_sessionId)) return;
-        _catalogueRequested = true; CatalogueLoading = true;
-        int version = ++_catalogueVersion;
-        RefreshView();
-        try
-        {
-            var drivers = await ODBackendApi.GetSessionDrivers(_sessionId);
-            if (this == null || version != _catalogueVersion) return;
-            if (drivers == null || drivers.Count == 0) _catalogueRequested = false;
-            if (View != null) View.SetDrivers(drivers);
-        }
-        catch (System.Exception)
-        {
-            if (this == null || version != _catalogueVersion) return;
-            _catalogueRequested = false; // Reopening retries; no invented backend participants.
-        }
-        if (this == null || version != _catalogueVersion) return;
-        CatalogueLoading = false; RefreshView();
+        _wantsPlayback = false;
+        if (playbackStatus != null) playbackStatus.text = "Video unavailable · Press Play to retry";
+        Debug.LogWarning("[Course TV] " + message);
+        UpdateControls();
     }
 
     private void SetPlaybackOnStreams()
@@ -266,9 +259,7 @@ public sealed class VideoPlayerController : MonoBehaviour
 
     private void UpdateControls()
     {
-        if (playPauseLabel != null) playPauseLabel.text = WantsPlayback ? "Pause" : "Play";
-        if (playbackStatus != null) playbackStatus.text = StatusForFeed(View != null ? View.PrimaryFeed : -1);
-        RefreshView();
+        if (playPauseLabel != null) playPauseLabel.text = _wantsPlayback ? "Pause" : "Play";
         if (tvButtons == null) return;
         foreach (var button in tvButtons)
         {

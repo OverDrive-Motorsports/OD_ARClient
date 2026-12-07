@@ -144,6 +144,26 @@ public static class ODChampionshipTheme
 
     static Color WithAlpha(Color c, float a) { c.a = a; return c; }
 
+    /// <summary>
+    /// Plain frosted glass: the room blurred behind one even tint — no diagonal gradient, no sheen,
+    /// an even rim. Telemetry surfaces (widgets, catalogue, driver picker) use it so the data reads
+    /// on a calm, uniform card.
+    /// </summary>
+    public static void ApplyPlainGlass(ODHomepageSurface surface, Color tint)
+    {
+        if (surface == null) return;
+        if (GlassMaterial != null) surface.material = GlassMaterial;
+        surface.glass = true;
+        surface.useMiddle = false;
+        surface.topLeft = surface.bottomRight = tint;
+        surface.sheen = 0f;
+        surface.shadowSize = 46f;
+        surface.shadowAlpha = .22f;
+        surface.cornerRadius = WindowRadius;
+        Rim(surface, 1.5f, .16f, .16f);
+        surface.SetVerticesDirty();
+    }
+
     /// <summary>Navigation bar / ornaments: darker, denser glass so they read over the windows.</summary>
     public static void ApplyBar(ODHomepageSurface surface)
     {

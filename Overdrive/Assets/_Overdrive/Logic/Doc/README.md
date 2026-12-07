@@ -15,6 +15,7 @@ Logic/
 ├── Menu/          Navigation and main menu (AppLauncher, OverdriveMainMenu)
 ├── Ranking/       Live race ranking (RaceRankingManager)
 ├── Replay/        Replay catalogue, podium, download to the headset (ODReplayService) and playback clock (ODReplayPlayer)
+├── Telemetry/     ODWidgetSpace (widgets added from the catalogue: one movable window each), ODTelemetryFeed (backend telemetry of the active session, pushed to them) and ODMockTelemetry (made-up still sample for the catalogue previews only)
 └── Video/         Video playback (VideoPlayerController)
 ```
 
@@ -28,22 +29,52 @@ DTOs into entities. There is no demo data: when the backend can't be reached,
 See [RaceReplay-DownloadAndPlayback.md](./RaceReplay-DownloadAndPlayback.md)
 for how a replay goes from the backend to the headset, then plays.
 
-## Backend video (Dev contract)
+## Telemetry widgets
 
-- `Video/VideoPlayerController.cs` passes the selected backend session to
-  the TV, manages only selected pilot decoders, pauses/resumes views, keeps
-  auxiliary audio muted and applies transport controls to the promoted feed.
-- `Video/ODRemoteVideoStream.cs` resolves either the main `broadcastUrl`
-  (camelCase) or a driver's `broadcast_url` (snake_case), then prepares the
-  HTTP(S) media URL in a native VideoPlayer. Empty/invalid URLs, unavailable
-  backend and decoder failures show an unavailable state, never a local clip.
-  Generation checks ignore late replies on hide/session change/disposal;
-  closing a camera releases its decoder and allocated texture. The gateway
-  Bearer token belongs only to JSON calls and is never attached to media URLs.
-- `Menu/ODSportPage.VideoSessionId` uses the selected live session or replay
-  ID, not the display title or a fabricated mock session. Downloaded race
-  data continues to play independently through `ODReplayPlayer`, even when
-  no broadcast is available; the removed demo mode is not restored.
+Widgets placed in the space show the backend telemetry of the active session
+(`ODTelemetryFeed`, one per `ODWidgetSpace`). Each widget follows its own car,
+its `WidgetTarget` (Data):
+
+- `Position` — whoever runs at that place, changing on its own with the
+  running order. The default: P1 (the leader), and P1 and P2 for a widget
+  comparing two cars;
+- `Driver` — one car by number, picked in the running order.
+
+The widget's driver pill opens the driver picker
+(`UI/Organisms/ODDriverPickerView`) on the widget's right, tops aligned and
+in the widget's plane; it never opens on its own. A widget comparing two
+cars has two slots, "Followed" and "Compared": picking the followed car
+moves on to the compared one, and a car already in the other slot swaps
+places with it. One picker is open at a time; a choice closes it.
+Under each widget, a control bar like the Horizon OS system windows,
+centred and sized in metres: the grab handle, hidden at rest, shown while the
+widget is pointed at and full white under the ray (`WindowHandle.hiddenAtRest`),
+and on its right a dot, shown and hidden with it, that becomes a × button
+under the ray and removes the widget (`UI/Atoms/ODCloseDot`). Saved layouts and presets are not done yet.
+
+The feed resolves each target (`Resolve`), keeps the running order at the
+current time (`Order`: replay positions, or `/race/position` live) and fills
+each widget's own frame (`Fill`). `ODSportPage.SyncTelemetry` picks the source:
+
+- replay state: the downloaded replay (`ODReplayPlayer.Replay`), read at the
+  replay clock (`RaceTime`). Each frame is computed from the time alone
+  (`ODTelemetryMapper.Fill`), so the widgets follow the playback, and follow
+  it back when it is rewound or moved;
+- live state: the gateway routes of the live session — `/race/laps` and
+  `/race/position` (every car), then `/telemetry/speed` and
+  `/telemetry/engine` of the running, previous and best lap of each car a
+  widget follows — polled every `livePollSeconds` (at once when a widget
+  starts following a car not fetched yet), played `livePollSeconds + 2 s`
+  behind the newest sample;
+- elsewhere: nothing (the space is hidden).
+
+States, per widget: loading, no data (the session has none for its car, or
+not at this time) and connection lost (2 failed polls in a row) hide its
+values under a message; nothing stale stays on screen. The catalogue previews keep made-up
+data (`ODMockTelemetry.Sample`, a seeded simulation: the same at every launch).
+
+See [Telemetry-Widgets.md](./Telemetry-Widgets.md) for the whole data flow,
+and where to change a widget's look.
 
 ## Allowed dependencies
 

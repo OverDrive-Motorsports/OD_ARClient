@@ -11,6 +11,8 @@ using UnityEngine.UI;
 /// the gallery (header "Replays" button); its back button returns to the gallery. A backend replay is downloaded if needed and
 /// read when the page opens; it starts from lights out when "Watch replay" is
 /// pressed and stops when the page is left.
+/// The telemetry widgets placed in the space follow the active session (SyncTelemetry):
+/// the loaded replay at its clock, or the live session through the gateway.
 /// </summary>
 public sealed class ODSportPage : MonoBehaviour
 {
@@ -39,12 +41,13 @@ public sealed class ODSportPage : MonoBehaviour
     private int _loadVersion;
     private int _replayVersion;
     private Mode _modeBeforeReplay = Mode.Weekend;
-    // Broadcasts use the selected backend session, independently of downloaded replay data.
-    public string VideoSessionId => currentMode == Mode.Replay ? replayId : _snapshot?.liveSession?.sessionId;
     private ODReplayPlayer _player;
     private bool _replayOrderShown;
     private bool _watchRequested;   // "Watch replay" pressed before the replay was ready
     private Exception _pendingBackendError;
+    private Button[] _telemetryButtons = Array.Empty<Button>();
+    private ODWidgetCatalogPage _widgetCatalog;
+    private ODWidgetSpace _widgetSpace;   // telemetry widgets the user placed from the catalogue
 
     private void OnEnable()
     {
@@ -69,6 +72,59 @@ public sealed class ODSportPage : MonoBehaviour
         _player.OrderChanged += ShowReplayOrder;
         _player.ProgressChanged += championshipPanel.SetReplayProgress;
         championshipPanel.ReplayWatchPressed += WatchReplay;
+        // "Telemetry" (live and replay states) opens / closes the widget catalogue window.
+        _telemetryButtons = Array.FindAll(GetComponentsInChildren<Button>(true), b => b.name == "Telemetry");
+        foreach (var button in _telemetryButtons) button.onClick.AddListener(ToggleWidgetCatalog);
+    }
+
+    /// <summary>The widget catalogue: its own window beside the race window, like the TV.</summary>
+    public void ToggleWidgetCatalog()
+    {
+        if (!isActiveAndEnabled) return;
+        if (_widgetCatalog == null)
+        {
+            var raceWindow = menu != null ? (RectTransform)menu.transform : (RectTransform)transform;
+            if (_widgetSpace == null) _widgetSpace = ODWidgetSpace.Create(raceWindow);
+            _widgetCatalog = ODWidgetCatalogPage.Create(raceWindow, _widgetSpace);
+            SyncTelemetry();
+        }
+        _widgetCatalog.Toggle();
+    }
+
+    /// <summary>
+    /// Points the widgets' telemetry at the active session: the loaded replay at its clock (so
+    /// they move with the playback), the live session through the gateway, nothing elsewhere.
+    /// </summary>
+    private void SyncTelemetry()
+    {
+        var feed = _widgetSpace != null ? _widgetSpace.Feed : null;
+        if (feed == null) return;
+        switch (currentMode)
+        {
+            case Mode.Replay:
+                if (_player != null && _player.Replay != null) feed.PlayReplay(_player.Replay, () => _player.RaceTime);
+                else feed.Wait("Loading the replay…");
+                break;
+            case Mode.LiveSession:
+                string session = _snapshot?.liveSession?.sessionId;
+                if (session != null) feed.FollowLive(session);
+                else feed.Wait("Loading the live session…");
+                break;
+            default:
+                feed.Wait("No session in progress");
+                break;
+        }
+    }
+
+    /// <summary>Placed widgets are shown on the live and replay states only (the telemetry feed), where they were left.</summary>
+    private void ShowWidgetSpace(bool visible)
+    {
+        if (_widgetSpace != null) _widgetSpace.SetVisible(visible);
+    }
+
+    private void CloseWidgetCatalog()
+    {
+        if (_widgetCatalog != null) _widgetCatalog.Close();
     }
 
     public void OpenReplayCatalog()
@@ -122,15 +178,19 @@ public sealed class ODSportPage : MonoBehaviour
     private void OnDisable()
     {
         ODPassthroughBlur.Release(this);
-        // Unity objects can be destroyed before this page during scene shutdown.
-        if (circuitPreview != null) circuitPreview.Hide();
+        circuitPreview?.Hide();
+        CloseWidgetCatalog();
+        ShowWidgetSpace(false);
         _loadVersion++;   // drops in-flight loads and stops live polling; OnEnable reloads
         StopReplay();     // OnEnable starts the replay again from lights out
     }
 
     public void SetMode(Mode mode)
     {
-        if (currentMode != mode && circuitPreview != null) circuitPreview.Hide();
+        if (currentMode != mode) circuitPreview?.Hide();
+        bool telemetry = mode == Mode.LiveSession || mode == Mode.Replay;   // states with the "Telemetry" button
+        if (!telemetry) CloseWidgetCatalog();
+        ShowWidgetSpace(telemetry);
         if (mode != Mode.Replay) StopReplay();
         currentMode = (Mode)Mathf.Clamp((int)mode, 0, 3);
         int index = (int)currentMode;
@@ -147,11 +207,12 @@ public sealed class ODSportPage : MonoBehaviour
         // Background and status pill colours: ODChampionshipPanel / ODChampionshipTheme
         // (championship palette + state style), applied by ShowModeContent below.
         if (television != null) television.Configure(currentMode,
-            replay ? "replay:" + replayId : "live:" + index + ":" + VideoSessionId,
-            replay ? replayGrandPrix : _snapshot?.liveEvent?.name ?? "Formula 1", VideoSessionId);
+            replay ? "replay:" + replayId : "live:" + index,
+            replay ? replayGrandPrix : "Formula 1");
         // The replay page has no "Replays" button: its back arrow returns to the gallery.
         if (replayButton != null) replayButton.gameObject.SetActive(!replay);
         ShowModeContent();
+        SyncTelemetry();
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -287,6 +348,7 @@ public sealed class ODSportPage : MonoBehaviour
             var race = await ODReplayService.LoadRaceAsync(summary);
             if (!IsCurrentReplay(version)) return;
             _player.Load(race, summary, ODReplayTrackMap.For(championshipPanel.ReplayScreen));
+            SyncTelemetry();   // the widgets follow the replay clock from now on
             if (_watchRequested) BeginReplay();
             else championshipPanel.SetReplayProgress("Ready · press \"Watch replay\"");
         }
@@ -294,6 +356,7 @@ public sealed class ODSportPage : MonoBehaviour
         {
             if (this == null || version != _replayVersion) return;
             Debug.LogWarning("[ODSportPage] Replay load failed: " + error);
+            if (_widgetSpace != null) _widgetSpace.Feed.Unavailable("The replay could not be loaded");
             ShowBackendError(ODChampionshipDataService.Title(error), ODChampionshipDataService.Describe(error));
         }
     }
@@ -326,6 +389,7 @@ public sealed class ODSportPage : MonoBehaviour
         _replayVersion++;
         _watchRequested = false;
         if (_player != null) _player.Stop();
+        SyncTelemetry();   // never left reading a replay that is gone
     }
 
     /// <summary>Playback: the running order at the replay time, in the table and on the podium.</summary>
@@ -386,5 +450,8 @@ public sealed class ODSportPage : MonoBehaviour
             _player.ProgressChanged -= championshipPanel.SetReplayProgress;
         }
         if (championshipPanel != null) championshipPanel.ReplayWatchPressed -= WatchReplay;
+        foreach (var button in _telemetryButtons) button?.onClick.RemoveListener(ToggleWidgetCatalog);
+        if (_widgetCatalog != null) Destroy(_widgetCatalog.gameObject);
+        if (_widgetSpace != null) Destroy(_widgetSpace.gameObject);
     }
 }
