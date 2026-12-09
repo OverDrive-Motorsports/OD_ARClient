@@ -43,8 +43,13 @@ thread, so callers can touch the scene right after an `await`.
   key. Editor/other platforms keep sessions in memory only; there is no plaintext
   fallback. Restoring a Quest session requires a successful backend refresh.
 - `ODAuthGate` locks the main menu, wrist navigation, TV and circuit windows until
-  authenticated. `ODLoginView` provides masked input and a ray/poke VR keyboard.
+  authenticated. `ODLoginView` provides masked input and uses Meta's native system
+  keyboard through TMP/TouchScreenKeyboard, with no custom keyboard in the scene.
   The Profile sign-out action locks these windows again.
+- Meta owns keyboard placement and input modes. Surface Keyboard and Touchpad
+  must be available/enabled in the headset's Experimental settings; the Unity
+  app does not force that mode or place its own keyboard on a table. Validate
+  both floating overlay input and surface input on the target headset.
 - Default auth service: port 3001; gateway: port 3000. `editorAuthBaseUrl` and
   `deviceAuthBaseUrl` may override this (including a proxy prefix). Use the backend
   version accepting auth-service JWTs, and HTTPS outside local development.

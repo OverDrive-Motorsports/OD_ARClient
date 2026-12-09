@@ -184,7 +184,7 @@ public sealed class ODAuthGate : MonoBehaviour
         Vector3 forward = head.forward; forward.y = 0;
         if (forward.sqrMagnitude < .001f) forward = Vector3.forward;
         forward.Normalize();
-        // Top-centred pivot keeps the form still when the VR keyboard unfolds.
+        // Keep the compact form anchored while Meta displays its separate system keyboard.
         login.transform.SetPositionAndRotation(head.position + forward * 1.15f + Vector3.up * .27f, Quaternion.LookRotation(forward, Vector3.up));
     }
     void OnDestroy()
