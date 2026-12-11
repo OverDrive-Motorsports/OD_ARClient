@@ -43,8 +43,25 @@ thread, so callers can touch the scene right after an `await`.
   key. Editor/other platforms keep sessions in memory only; there is no plaintext
   fallback. Restoring a Quest session requires a successful backend refresh.
 - `ODAuthGate` locks the main menu, wrist navigation, TV and circuit windows until
-  authenticated. `ODLoginView` provides masked input and a ray/poke VR keyboard.
+  authenticated. `ODLoginView` provides masked input and uses Meta's native system
+  keyboard through TMP/TouchScreenKeyboard, with no custom keyboard in the scene.
   The Profile sign-out action locks these windows again.
+- The sign-in window also offers **Create account** (username, email, password,
+  confirmation) through the existing auth-service `POST /register` endpoint.
+  New passwords require 8 characters and at most 72 UTF-8 bytes; existing accounts
+  keep their current login rules. Successful registration opens a normal user session.
+  Duplicate emails remain on the locked form with a sign-in suggestion.
+- Input fields retain edits on keyboard cancellation, avoid automatic select-all,
+  and defer focus changes until TMP has closed the previous keyboard. Password
+  visibility changes retain the text and caret; final native text is captured before submission.
+- The authentication form waits for tracked head placement before becoming visible.
+  Its visual centre is placed in front of the headset, independent of the canvas pivot.
+  It stays fixed between Meta/OpenXR recenter or tracking-reacquisition events;
+  login/registration resizing does not shift its centre.
+- Meta owns keyboard placement and input modes. Surface Keyboard and Touchpad
+  must be available/enabled in the headset's Experimental settings; the Unity
+  app does not force that mode or place its own keyboard on a table. Validate
+  both floating overlay input and surface input on the target headset.
 - Default auth service: port 3001; gateway: port 3000. `editorAuthBaseUrl` and
   `deviceAuthBaseUrl` may override this (including a proxy prefix). Use the backend
   version accepting auth-service JWTs, and HTTPS outside local development.

@@ -71,6 +71,38 @@ public static class ODAuthService
         return _refresh = RefreshCoreAsync();
     }
 
+    public static async Task RegisterAsync(string username, string email, string password)
+    {
+        string validation = RegistrationError(username, email, password);
+        if (validation != null) throw new InvalidOperationException(validation);
+        Logout();
+        int version = Version;
+        string scope = Scope;
+        var data = await SendAsync("/register", new JObject
+        {
+            ["username"] = username.Trim(), ["email"] = email.Trim(), ["password"] = password,
+        });
+        var session = Parse(data, null);
+        if (version != Version) throw new InvalidOperationException("Account creation cancelled. Please try again.");
+        if (scope != Scope) throw new InvalidOperationException("The server configuration changed. Please sign in again.");
+        session.Email = email.Trim(); session.Scope = scope;
+        Commit(session);
+    }
+
+    public static string RegistrationError(string username, string email, string password)
+    {
+        if (string.IsNullOrWhiteSpace(username)) return "Enter your username.";
+        if (username.Trim().Length > 50 || username.IndexOfAny(new[] { '\r', '\n', '\t' }) >= 0)
+            return "Use a username of up to 50 characters on one line.";
+        string address = (email ?? "").Trim();
+        int at = address.IndexOf('@');
+        if (address.Length > 254 || at <= 0 || at != address.LastIndexOf('@') || at == address.Length - 1 ||
+            System.Linq.Enumerable.Any(address, char.IsWhiteSpace)) return "Enter a valid email address.";
+        if (string.IsNullOrEmpty(password) || password.Length < 8) return "Use a password of at least 8 characters.";
+        if (Encoding.UTF8.GetByteCount(password) > 72) return "Use a password of at most 72 UTF-8 bytes.";
+        return null;
+    }
+
     /// <summary>The backend owns the Google client credentials, state signature and code exchange.</summary>
     public static async Task<string> BeginGoogleAsync(bool createAccount = false)
     {
@@ -208,9 +240,17 @@ public static class ODAuthService
         request.SetRequestHeader("Accept", "application/json");
         request.timeout = Mathf.Max(1, ODApiConfig.Instance.timeoutSeconds);
         try { await request.SendWebRequest(); }
-        catch { throw new InvalidOperationException("Cannot reach the authentication service. Please try again."); }
+        catch
+        {
+            if (request.responseCode == 0)
+                throw new InvalidOperationException("Cannot reach the authentication service. Please try again.");
+        }
         if (request.result != UnityWebRequest.Result.Success)
         {
+            if (path == "/register" && request.responseCode == 409)
+                throw new InvalidOperationException("This email already has an account. Use Sign in instead.");
+            if (path == "/register" && request.responseCode == 400)
+                throw new InvalidOperationException("Check your username, email and password, then try again.");
             if (path.StartsWith("/oauth/", StringComparison.Ordinal))
             {
                 string errorCode = null;

@@ -19,21 +19,21 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "ODApiConfig", menuName = "Overdrive/API Config")]
 public class ODApiConfig : ScriptableObject
 {
-    [Tooltip("Gateway URL used in the Editor (the backend runs on this machine).")]
-    public string editorBaseUrl = "http://127.0.0.1:3000";
+    [Tooltip("Gateway URL used in the Editor.")]
+    public string editorBaseUrl = "https://macbook-pro-de-anthony.tail8afd03.ts.net:9443";
 
-    [Tooltip("Gateway URL used on the headset — the LAN IP of the machine running the backend.")]
-    public string deviceBaseUrl = "http://192.168.1.10:3000";
+    [Tooltip("Gateway URL used on the headset. The private Tailscale Serve address requires an authorized Tailscale connection.")]
+    public string deviceBaseUrl = "https://macbook-pro-de-anthony.tail8afd03.ts.net:9443";
 
     [HideInInspector, System.Obsolete("Protected requests now use the signed-in user's JWT, never this shared token.")]
     public string authToken = "";
 
     [Header("User authentication")]
     [Tooltip("Auth service URL in the Editor. /login and /refresh are appended to this URL.")]
-    public string editorAuthBaseUrl = "http://127.0.0.1:3001";
+    public string editorAuthBaseUrl = "https://macbook-pro-de-anthony.tail8afd03.ts.net:9444";
 
     [Tooltip("Auth service URL on Quest. Empty uses the gateway's host on port 3001. May include a proxy prefix.")]
-    public string deviceAuthBaseUrl = "";
+    public string deviceAuthBaseUrl = "https://macbook-pro-de-anthony.tail8afd03.ts.net:9444";
 
     [Tooltip("Championship code exposed by championship-service (OpenF1 ingestion uses \"f1\").")]
     public string championshipCode = "f1";

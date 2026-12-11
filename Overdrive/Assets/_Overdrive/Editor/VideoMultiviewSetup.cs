@@ -40,9 +40,7 @@ public static class VideoMultiviewSetup
             surface.glass = true; surface.cornerRadius = 36; surface.rimWidth = 1;
             surface.topLeft = surface.bottomRight = new Color(.08f, .085f, .10f, .98f);
             var outline = root.GetComponent<Outline>(); if (outline != null) outline.enabled = false;
-            // Initial presentation only; dragging the TV remains completely free afterwards.
-            root.GetComponent<ODCourseVideoDock>().localOffset = new Vector3(-1832, 337.5f, 0);
-            root.GetComponent<ODCourseVideoDock>().initialYaw = -12;
+            // Initial placement belongs to ODWindowLayout; dragging stays free afterwards.
             PrefabUtility.SaveAsPrefabAsset(root, VideoPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }

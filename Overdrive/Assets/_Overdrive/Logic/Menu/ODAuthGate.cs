@@ -14,14 +14,22 @@ public sealed class ODAuthGate : MonoBehaviour
     bool _busy, _open;
     bool _googleActive, _googleWaiting, _googleHandling, _createGoogleAccount;
     int _googleAttempt;
+    ODAuthWindowPlacement _placement;
 
     void Awake()
     {
-        if (login != null) login.Build();
+        if (login != null)
+        {
+            login.Build();
+            _placement = login.GetComponent<ODAuthWindowPlacement>();
+            if (_placement == null) _placement = login.gameObject.AddComponent<ODAuthWindowPlacement>();
+            _placement.Configure(launcher != null ? launcher.centerEyeAnchor : null);
+        }
         Lock();
         if (login == null) { enabled = false; Debug.LogError("[Auth] Login window is not connected. Application remains locked."); return; }
         login.Submitted += Submit;
         login.GoogleSubmitted += SubmitGoogle;
+        login.ModeChanged += AuthModeChanged;
         Application.deepLinkActivated += GoogleCallback;
         ODAuthService.Changed += SessionChanged;
         _busy = true;
@@ -30,18 +38,8 @@ public sealed class ODAuthGate : MonoBehaviour
 
     IEnumerator Start()
     {
-        // Tracking may settle after the first frame; use the same front-facing placement as the app.
-        float elapsed = 0;
-        while (elapsed < 5)
-        {
-            bool tracked;
-            bool ready = Application.isEditor || (UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head)
-                .TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out tracked) && tracked);
-            if (Camera.main != null && ready) break;
-            elapsed += Time.unscaledDeltaTime; yield return null;
-        }
-        yield return new WaitForSecondsRealtime(.4f);
-        PlaceLogin();
+        // Session restoration and tracked placement are independent; never place from an untracked timeout pose.
+        yield return null;
         _ = Restore();
     }
 
@@ -57,10 +55,21 @@ public sealed class ODAuthGate : MonoBehaviour
     async void Submit()
     {
         if (_busy) return;
+        string validation = login.ValidationError();
+        if (validation != null)
+        {
+            login.SetBusy(false, validation); login.message.color = ODDesign.Destructive;
+            return;
+        }
         _busy = true;
         string email = login.email.text, password = login.password.text;
-        login.SetBusy(true, "Signing in…");
-        try { await ODAuthService.LoginAsync(email, password); }
+        bool registering = login.IsRegistering;
+        login.SetBusy(true, registering ? "Creating your account…" : "Signing in…");
+        try
+        {
+            if (registering) await ODAuthService.RegisterAsync(login.username.text, email, password);
+            else await ODAuthService.LoginAsync(email, password);
+        }
         catch (System.Exception error)
         {
             if (this == null || login == null) return;
@@ -81,6 +90,12 @@ public sealed class ODAuthGate : MonoBehaviour
         }
     }
 
+    void AuthModeChanged()
+    {
+        _createGoogleAccount = false;
+        login.SetGoogleAccountCreation(false);
+    }
+
     async void SubmitGoogle()
     {
         if (_googleActive) { CancelGoogle("Google sign-in cancelled."); return; }
@@ -90,7 +105,7 @@ public sealed class ODAuthGate : MonoBehaviour
         login.ClearPassword(); login.SetBusy(true, "Preparing Google sign-in…");
         try
         {
-            string url = await ODAuthService.BeginGoogleAsync(_createGoogleAccount);
+            string url = await ODAuthService.BeginGoogleAsync(login.IsRegistering || _createGoogleAccount);
             if (this == null || attempt != _googleAttempt) return;
             _googleWaiting = true;
             login.SetGoogleWaiting();
@@ -159,9 +174,10 @@ public sealed class ODAuthGate : MonoBehaviour
         if (protectedWindows != null) foreach (var window in protectedWindows) if (window != null) window.SetActive(false);
         if (login != null)
         {
+            bool appearing = !login.gameObject.activeSelf;
             login.gameObject.SetActive(true);
             if (!_busy) { login.ClearPassword(); login.SetBusy(false, wasOpen ? "Your session ended. Please sign in again." : "Sign in to access Overdrive."); }
-            PlaceLogin();
+            if (_placement != null && (wasOpen || appearing || !_placement.IsPlaced)) _placement.RequestRecenter();
         }
     }
     void Unlock()
@@ -176,22 +192,11 @@ public sealed class ODAuthGate : MonoBehaviour
         if (launcher != null) launcher.SnapMenuInFront();
         if (wrist != null) wrist.enabled = true;
     }
-    void PlaceLogin()
-    {
-        var head = launcher != null ? launcher.centerEyeAnchor : null;
-        if (head == null && Camera.main != null) head = Camera.main.transform;
-        if (head == null || login == null) return;
-        Vector3 forward = head.forward; forward.y = 0;
-        if (forward.sqrMagnitude < .001f) forward = Vector3.forward;
-        forward.Normalize();
-        // Top-centred pivot keeps the form still when the VR keyboard unfolds.
-        login.transform.SetPositionAndRotation(head.position + forward * 1.15f + Vector3.up * .27f, Quaternion.LookRotation(forward, Vector3.up));
-    }
     void OnDestroy()
     {
         Application.deepLinkActivated -= GoogleCallback;
         ODAuthService.Changed -= SessionChanged;
         if (_googleActive) { ++_googleAttempt; ODAuthService.Logout(); }
-        if (login != null) { login.Submitted -= Submit; login.GoogleSubmitted -= SubmitGoogle; }
+        if (login != null) { login.Submitted -= Submit; login.GoogleSubmitted -= SubmitGoogle; login.ModeChanged -= AuthModeChanged; }
     }
 }
