@@ -45,18 +45,30 @@ public class ODHomeView : MonoBehaviour
     const float BoxX = 1310f, BoxY = 38f, BoxW = 430f, BoxH = 426f, BoxRowH = 59f, BoxRowsY = 220f;
     const float PillX = 56f, PillY = 132f, ButtonsY = 377f;
 
-    /// <summary>No account API on the client yet: same name as the profile page.</summary>
-    const string UserName = "ClemAlex";
-
     static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
     static readonly Color OnPoster = new Color(1f, 1f, 1f, .80f);
 
     RectTransform _root, _hero, _sections, _pill, _side;
-    TextMeshProUGUI _date, _countdown;
+    TextMeshProUGUI _date, _countdown, _greeting;
     DateTime? _countdownTarget;
     HomeNextEvent _event;
     float _nextTick;
     bool _built;
+
+    void OnEnable()
+    {
+        ODAuthService.Changed += RefreshGreeting;
+        RefreshGreeting();
+    }
+
+    void OnDisable() => ODAuthService.Changed -= RefreshGreeting;
+
+    void RefreshGreeting()
+    {
+        if (_greeting == null) return;
+        string name = ODAuthService.DisplayName;
+        _greeting.text = string.IsNullOrWhiteSpace(name) ? "Bonjour" : "Bonjour, " + name;
+    }
 
     public void Build()
     {
@@ -72,7 +84,9 @@ public class ODHomeView : MonoBehaviour
 
         // Header: date caps above the greeting; search and notifications on the right (no profile chip).
         _date = D.Caps(_root, "Date", "", Side, D.WindowPadTop, 900f, D.PageCaps);
-        D.Text(_root, "Greeting", "Bonjour, " + UserName, Side, D.WindowPadTop + 37f, 1200f, 72f, D.TitleXL, D.Weight.Bold);
+        _greeting = D.Text(_root, "Greeting", "Bonjour", Side, D.WindowPadTop + 37f, 1200f, 72f, D.TitleXL, D.Weight.Bold);
+        _greeting.richText = false;
+        RefreshGreeting();
         var bell = D.IconButton(_root, "Notifications", Right - 68f, 94f, 68f, ODNavigationIcon.Symbol.Bell);
         bell.onClick.AddListener(() => NotificationsClicked?.Invoke());
         var search = D.IconButton(_root, "Search", Right - 68f - 16f - 68f, 94f, 68f, ODNavigationIcon.Symbol.Search);

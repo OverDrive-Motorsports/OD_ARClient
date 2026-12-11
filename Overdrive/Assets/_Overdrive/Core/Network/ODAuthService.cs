@@ -11,6 +11,7 @@ public static class ODAuthService
 {
     public static bool IsAuthenticated { get; private set; }
     public static string Email { get; private set; }
+    public static string DisplayName => IsAuthenticated ? _session?.DisplayName : null;
     public static string AccessToken => IsAuthenticated ? _session?.Token : null;
     public static int Version { get; private set; }
     public static event Action Changed;
@@ -22,7 +23,7 @@ public static class ODAuthService
 
     sealed class Session
     {
-        public string Token, RefreshToken, Id, Email, Scope;
+        public string Token, RefreshToken, Id, Email, DisplayName, Scope;
         public DateTime ExpiresUtc;
     }
 
@@ -58,10 +59,10 @@ public static class ODAuthService
         int version = Version;
         string scope = Scope;
         var data = await SendAsync("/login", new JObject { ["email"] = email.Trim(), ["password"] = password });
-        var session = Parse(data, null);
+        var session = Parse(data, null, email.Trim());
         if (version != Version) throw new InvalidOperationException("Sign-in cancelled. Please try again.");
         if (scope != Scope) throw new InvalidOperationException("The server configuration changed. Please sign in again.");
-        session.Email = email.Trim(); session.Scope = scope;
+        session.Scope = scope;
         Commit(session);
     }
 
@@ -82,10 +83,10 @@ public static class ODAuthService
         {
             ["username"] = username.Trim(), ["email"] = email.Trim(), ["password"] = password,
         });
-        var session = Parse(data, null);
+        var session = Parse(data, null, email.Trim(), username.Trim());
         if (version != Version) throw new InvalidOperationException("Account creation cancelled. Please try again.");
         if (scope != Scope) throw new InvalidOperationException("The server configuration changed. Please sign in again.");
-        session.Email = email.Trim(); session.Scope = scope;
+        session.Scope = scope;
         Commit(session);
     }
 
@@ -136,7 +137,6 @@ public static class ODAuthService
         var session = Parse(data, null);
         if (flow.Version != Version || flow.Scope != Scope)
             throw new InvalidOperationException("Google sign-in cancelled. Please start again.");
-        session.Email = (string)data["email"] ?? "Google account";
         session.Scope = flow.Scope;
         Commit(session);
         return true;
@@ -150,9 +150,9 @@ public static class ODAuthService
         {
             if (previous == null || previous.Scope != Scope) { Logout(); return false; }
             var data = await SendAsync("/refresh", new JObject { ["sessionId"] = previous.Id, ["refreshToken"] = previous.RefreshToken });
-            var session = Parse(data, previous.Id);
+            var session = Parse(data, previous.Id, previous.Email, previous.DisplayName);
             if (version != Version) return false;
-            session.Email = previous.Email; session.Scope = previous.Scope;
+            session.Scope = previous.Scope;
             Commit(session);
             return true;
         }
@@ -179,11 +179,11 @@ public static class ODAuthService
 
     static void Commit(Session session)
     {
+        bool changed = !IsAuthenticated || Email != session.Email || DisplayName != session.DisplayName;
         _session = session; Email = session.Email;
         // A storage failure must not leave a live refresh token in an unprotected fallback file.
         try { ODAuthStorage.Write(Newtonsoft.Json.JsonConvert.SerializeObject(session)); }
         catch { ODAuthStorage.Clear(); }
-        bool changed = !IsAuthenticated;
         IsAuthenticated = true;
         if (changed) Changed?.Invoke();
     }
@@ -194,7 +194,7 @@ public static class ODAuthService
         ODAuthStorage.Clear(); Changed?.Invoke();
     }
 
-    static Session Parse(JObject data, string previousId)
+    static Session Parse(JObject data, string previousId, string previousEmail = null, string previousName = null)
     {
         string token = (string)(data["token"] ?? data["accessToken"]);
         string refresh = (string)(data["refreshToken"] ?? data["refresh_token"]);
@@ -205,11 +205,13 @@ public static class ODAuthService
         string rawExpiry = (string)(data["expiresAt"] ?? data["expires_at"]);
         if (DateTime.TryParse(rawExpiry, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var date)) expires = date;
         // expiresAt can describe the refresh session. The JWT's exp is the access-token deadline.
+        JObject claims;
         try
         {
             string payload = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
             payload = payload.PadRight((payload.Length + 3) / 4 * 4, '=');
-            long? seconds = (long?)JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)))["exp"];
+            claims = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+            long? seconds = (long?)claims["exp"];
             if (seconds.HasValue)
             {
                 var jwtExpiry = DateTimeOffset.FromUnixTimeSeconds(seconds.Value).UtcDateTime;
@@ -218,7 +220,24 @@ public static class ODAuthService
         }
         catch { throw new InvalidOperationException("The authentication service returned an invalid access token."); }
         if (expires <= DateTime.UtcNow) throw new InvalidOperationException("The authentication service returned an expired session.");
-        return new Session { Token = token, RefreshToken = refresh, Id = id, ExpiresUtc = expires };
+        string email = FirstNonBlank((string)data["email"], (string)claims["email"], previousEmail);
+        string name = FirstNonBlank((string)data["displayName"], (string)data["username"],
+            (string)claims["name"], (string)claims["preferred_username"], previousName);
+        // Current backend sessions expose email only. Never reuse a prototype identity.
+        if (name == null && email != null)
+        {
+            int at = email.IndexOf('@');
+            name = FirstNonBlank(at >= 0 ? email.Substring(0, at) : email);
+        }
+        return new Session { Token = token, RefreshToken = refresh, Id = id, ExpiresUtc = expires,
+            Email = email, DisplayName = name };
+    }
+
+    static string FirstNonBlank(params string[] values)
+    {
+        foreach (string value in values)
+            if (!string.IsNullOrWhiteSpace(value)) return value.Trim();
+        return null;
     }
 
     static async Task<JObject> SendAsync(string path, JObject payload)

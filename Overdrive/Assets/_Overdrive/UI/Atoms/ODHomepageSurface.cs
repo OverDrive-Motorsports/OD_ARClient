@@ -52,13 +52,14 @@ public sealed class ODHomepageSurface : RoundedImage
         Rect rect = GetPixelAdjustedRect();
         float r = Mathf.Min(cornerRadius, rect.width * .5f, rect.height * .5f);
 
-        // 1. Shadow: a feathered ring from the surface edge outwards, nudged down (light from above).
+        // 1. Shadow: a feathered ring from the surface edge outwards, reaching further below (light
+        //    from above). Its inner edge is exactly the surface's edge: shifting the whole ring down
+        //    used to leave a clear band under the bottom edge and slide a dark band under the top one.
         if (shadowSize > 0f)
         {
-            Vector2 drop = new Vector2(0f, -shadowSize * .35f);
-            Rect inner = new Rect(rect.position + drop, rect.size);
-            Rect outer = new Rect(inner.xMin - shadowSize, inner.yMin - shadowSize, inner.width + shadowSize * 2f, inner.height + shadowSize * 2f);
-            Ring(mesh, inner, r, outer, r + shadowSize, _ => new Color(0f, 0f, 0f, shadowAlpha), _ => new Color(0f, 0f, 0f, 0f));
+            float drop = shadowSize * .35f;
+            Rect outer = new Rect(rect.xMin - shadowSize, rect.yMin - shadowSize - drop, rect.width + shadowSize * 2f, rect.height + shadowSize * 2f);
+            Ring(mesh, rect, r, outer, r + shadowSize, _ => new Color(0f, 0f, 0f, shadowAlpha), _ => new Color(0f, 0f, 0f, 0f));
         }
 
         // 2. Fill: fan from the centre so the diagonal gradient's middle stop lands there.

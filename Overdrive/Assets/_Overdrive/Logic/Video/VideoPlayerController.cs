@@ -97,8 +97,7 @@ public sealed class VideoPlayerController : MonoBehaviour
         if (standingsPanel != null) standingsPanel.SetActive(session);
         if (standingsHeading != null) standingsHeading.text = mode == ODSportPage.Mode.Replay
             ? "Race standings" : "Session standings";
-        if (titleLabel != null) titleLabel.text = videoPanel != null && videoPanel.GetComponent<ODVideoPlayerView>() != null
-            ? title : (mode == ODSportPage.Mode.Replay ? "TV Replay" : "TV Live") + " · " + title;
+        if (titleLabel != null) titleLabel.text = (mode == ODSportPage.Mode.Replay ? "TV Replay" : "TV Live") + " · " + title;
         if (!session) HideVideo();
         RefreshView();
     }
@@ -220,7 +219,8 @@ public sealed class VideoPlayerController : MonoBehaviour
     private async void LoadDrivers()
     {
         if (!Application.isPlaying || _catalogueRequested || string.IsNullOrWhiteSpace(_sessionId)) return;
-        _catalogueRequested = true; CatalogueLoading = true;
+        _catalogueRequested = true;
+        CatalogueLoading = true;
         int version = ++_catalogueVersion;
         RefreshView();
         try
@@ -233,10 +233,11 @@ public sealed class VideoPlayerController : MonoBehaviour
         catch (System.Exception)
         {
             if (this == null || version != _catalogueVersion) return;
-            _catalogueRequested = false; // Reopening retries; no invented backend participants.
+            _catalogueRequested = false;
         }
         if (this == null || version != _catalogueVersion) return;
-        CatalogueLoading = false; RefreshView();
+        CatalogueLoading = false;
+        RefreshView();
     }
 
     private void SetPlaybackOnStreams()
